@@ -807,9 +807,14 @@ th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;le
 .wish-note-text{margin:-4px 0 6px 26px;font-family:Caveat,cursive;font-size:17px;opacity:.7;}
 .wish-when{display:block;margin:-6px 0 4px 26px;}
 .wish-box .nb-empty{padding:24px 8px;}
+/* Shopping: the wishlist's page, with how many on each line */
+.nb-lines .shop-qty{flex:0 0 92px;width:92px;font-family:Caveat,cursive;font-size:19px;color:var(--pen);background:transparent;border:0;border-radius:4px;padding:2px 4px;min-width:0;opacity:.8;}
+.nb-lines li.paid .shop-qty{text-decoration:line-through;opacity:.45;}
+.shop-clear{float:right;}
 @media (max-width:640px){
   .wish-row{gap:4px;}
   .wish-more{grid-template-columns:1fr;padding-left:0;}
+  .nb-lines .shop-qty{flex-basis:58px;width:58px;font-size:17px;}
 }
 
 /* ------------------------- Print: the Legacy book --------------------- */
