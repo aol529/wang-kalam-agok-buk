@@ -6,20 +6,25 @@
    Pantry     what's in the house; running-low lines go to the Shopping list
    Papers     warranties, receipts, manuals, contracts, with the file and expiry
    Contacts   the people who keep the house going
+   Guide      how to use Home, and checklists of the fundamentals (home-guide.js)
    One dialog (#home-dialog) edits a line of any of them. Shared with the app. */
 (function(){
   const { $, esc } = WK;
 
-  const PARTS = [['due', 'Due'], ['chores', 'Chores'], ['upkeep', 'Upkeep'], ['pantry', 'Pantry'], ['docs', 'Papers'], ['contacts', 'Contacts']];
+  const PARTS = [['due', 'Due'], ['chores', 'Chores'], ['upkeep', 'Upkeep'], ['pantry', 'Pantry'], ['docs', 'Papers'], ['contacts', 'Contacts'], ['guide', 'Guide']];
   const TABLE = { chores: 'home_chores', upkeep: 'home_upkeep', pantry: 'home_pantry', docs: 'home_docs', contacts: 'home_contacts' };
   const BUCKET = 'home-docs';
   const KINDS = [['warranty', 'Warranty'], ['receipt', 'Receipt'], ['manual', 'Manual'], ['contract', 'Contract'], ['other', 'Other']];
 
-  let part = WK.store('wk_home_part') || 'due';
+  const G = WK.HOME_GUIDE;
+  let part = WK.store('wk_home_part') || '';
   let data = { chores: [], upkeep: [], log: [], pantry: [], docs: [], contacts: [] };
   let missing = false;
+  let checks = new Set();       // ticked Guide items (home_checks)
+  let checksMissing = false;    // sql/17-home-checks.sql not run yet
+  let openHow = false;
 
-  WK.section({ name: 'home', label: 'Home', load, render, reset(){ data = { chores: [], upkeep: [], log: [], pantry: [], docs: [], contacts: [] }; missing = false; } });
+  WK.section({ name: 'home', label: 'Home', load, render, reset(){ data = { chores: [], upkeep: [], log: [], pantry: [], docs: [], contacts: [] }; missing = false; checks = new Set(); } });
 
   async function load(){
     const q = (t, order) => WK.db.from(t).select('*').order(order);
@@ -29,6 +34,11 @@
     if (bad){ missing = bad.error.code === 'PGRST205' || bad.error.code === '42P01'; if (missing) return; throw bad.error; }
     missing = false;
     [data.chores, data.upkeep, data.log, data.pantry, data.docs, data.contacts] = res.map(r => r.data || []);
+    const c = await WK.db.from('home_checks').select('key');
+    checksMissing = !!c.error;
+    checks = new Set((c.data || []).map(r => r.key));
+    // First visit with an empty Home: start on the Guide.
+    if (!part) part = ['chores', 'upkeep', 'pantry', 'docs', 'contacts'].some(k => data[k].length) ? 'due' : 'guide';
   }
 
   // ---------- dates ----------
@@ -61,11 +71,13 @@
     el.innerHTML = `
       <div class="section-head">
         <h1>Home</h1>
-        <div class="toolbar">${part === 'due' ? '' : `<button type="button" class="btn primary" id="home-add">+ ${addLabel()}</button>`}</div>
+        <div class="toolbar">${part === 'due' || part === 'guide' ? '' : `<button type="button" class="btn primary" id="home-add">+ ${addLabel()}</button>`}</div>
       </div>
       <div class="subtabs home-tabs" role="tablist">${PARTS.map(([k, l]) =>
         `<button type="button" role="tab" data-part="${k}" aria-selected="${k === part}">${l}${k === 'due' && dueCount() ? ` <span class="home-badge">${dueCount()}</span>` : ''}</button>`).join('')}</div>
-      <div class="home-body">${({ due, chores, upkeep, pantry, docs, contacts })[part]()}</div>`;
+      ${G && G.tips[part] ? `<p class="muted small home-tip">💡 ${esc(G.tips[part])}</p>` : ''}
+      <div class="home-body">${({ due, chores, upkeep, pantry, docs, contacts, guide })[part]()}</div>`;
+    if (!part) part = 'due';
     el.querySelectorAll('[data-part]').forEach(b => b.onclick = () => { part = b.dataset.part; WK.store('wk_home_part', part); render(); });
     const add = $('home-add');
     if (add) add.onclick = () => edit(part, null);
@@ -174,7 +186,76 @@
     </li>`), 'Nothing yet. The plumber, electrician, landlord, gas delivery, the fundi you trust.');
   }
 
+  // ---------- the Guide ----------
+  const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
+  /** The Home line an item became, if any. */
+  function lineFor(a){
+    if (!a) return null;
+    if (a.kind === 'chores' || a.kind === 'upkeep' || a.kind === 'pantry') return data[a.kind].find(x => same(x.name, a.name));
+    if (a.kind === 'docs') return data.docs.find(x => same(x.title, a.title));
+    if (a.kind === 'contacts') return data.contacts.find(x => (x.role || '').toLowerCase().includes(a.role.toLowerCase()));
+    return null;
+  }
+  const doneItem = (l, i) => !!lineFor(i.add) || checks.has(l.key + '.' + i.key);
+
+  function guide(){
+    if (!G) return '<p class="empty">The guide didn’t load.</p>';
+    return `<section class="panel home-how">
+        <p>${esc(G.intro)}</p>
+        <button type="button" class="btn ghost small" data-how>${openHow ? 'Hide' : 'How Home works'}</button>
+        ${openHow ? `<dl>${G.how.map(h => `<dt>${esc(h.title)}</dt><dd>${esc(h.text)}</dd>`).join('')}</dl>` : ''}
+      </section>
+      ${checksMissing ? '<p class="muted small">To tick items you already have, run <code>sql/17-home-checks.sql</code> in Supabase. “+ Add” works now.</p>' : ''}
+      <div class="home-due">${G.lists.map(l => {
+        const n = l.items.filter(i => doneItem(l, i)).length;
+        return `<section class="panel home-box home-check">
+          <h2>${l.icon} ${esc(l.title)} <span class="muted small">${n} of ${l.items.length}</span></h2>
+          <p class="muted small">${esc(l.why)}</p>
+          <div class="home-bar"><span style="width:${Math.round(100 * n / l.items.length)}%"></span></div>
+          <ul class="home-list">${l.items.map(i => {
+            const line = lineFor(i.add), done = doneItem(l, i);
+            return `<li class="home-row${done ? ' checked' : ''}" data-check="${l.key}.${i.key}">
+              <input type="checkbox" ${done ? 'checked' : ''} ${line || checksMissing ? 'disabled' : ''} aria-label="Have it">
+              <span class="home-main-text">${esc(i.text)}</span>
+              ${line ? '<span class="muted small">in Home</span>' : i.add ? `<button type="button" class="btn small" data-add-item title="Add to Home">+ Add</button>` : ''}
+            </li>`;
+          }).join('')}</ul>
+        </section>`;
+      }).join('')}</div>`;
+  }
+
+  async function tick(key, on){
+    if (on) checks.add(key); else checks.delete(key);
+    render();
+    const r = on ? await WK.db.from('home_checks').upsert([{ key, done_on: today() }], { onConflict: 'owner_id,key' })
+      : await WK.db.from('home_checks').delete().eq('key', key);
+    if (r.error){ WK.toast('Not saved: ' + r.error.message); if (on) checks.delete(key); else checks.add(key); render(); }
+  }
+
+  async function addItem(a){
+    const t = today();
+    if (a.kind === 'docs') return edit('docs', { title: a.title, kind: a.docKind || 'other' });
+    if (a.kind === 'contacts') return edit('contacts', { role: a.role });
+    const row = a.kind === 'pantry' ? { name: a.name, unit: a.unit || '', qty: 0, low_at: a.low ?? null }
+      : { name: a.name, every_days: a.every || null, next_due: t, ...(a.location ? { location: a.location } : {}) };
+    const { data: saved, error } = await WK.db.from(TABLE[a.kind]).insert([row]).select().single();
+    if (error){ WK.toast('Not added: ' + error.message); return; }
+    data[a.kind].push(saved);
+    WK.toast('Added to ' + ({ chores: 'Chores', upkeep: 'Upkeep', pantry: 'Pantry' })[a.kind] + (a.kind === 'pantry' ? '. Set how much you have.' : ', due today. Change the date if it’s not.'));
+    render();
+  }
+
   function bind(el){
+    const how = el.querySelector('[data-how]');
+    if (how) how.onclick = () => { openHow = !openHow; render(); };
+    el.querySelectorAll('[data-check]').forEach(li => {
+      const [lk, ik] = li.dataset.check.split('.');
+      const item = G.lists.find(l => l.key === lk).items.find(i => i.key === ik);
+      const box = li.querySelector('input[type=checkbox]');
+      if (box && !box.disabled) box.onchange = () => tick(li.dataset.check, box.checked);
+      const add = li.querySelector('[data-add-item]');
+      if (add) add.onclick = () => addItem(item.add);
+    });
     el.querySelectorAll('[data-id]').forEach(li => {
       const kind = li.dataset.kind, it = data[kind].find(x => x.id === li.dataset.id);
       if (!it) return;
@@ -265,7 +346,7 @@
     const logs = kind === 'upkeep' && it ? data.log.filter(l => l.item_id === it.id).sort((a, b) => b.done_on.localeCompare(a.done_on)) : [];
     dlg.innerHTML = `<form id="home-form" method="dialog">
       <h2>${isNew && kind !== 'log' ? 'New ' + TITLES[kind].toLowerCase() : TITLES[kind]}</h2>
-      ${FIELDS[kind].map(f => field(f, it ? it[f[0]] : (f[0] === 'next_due' ? today() : null))).join('')}
+      ${FIELDS[kind].map(f => field(f, it && it[f[0]] != null ? it[f[0]] : (f[0] === 'next_due' && isNew ? today() : null))).join('')}
       ${kind === 'docs' && it && it.file_name ? `<p class="muted small">File: ${esc(it.file_name)}. Pick another to replace it.</p>` : ''}
       ${logs.length ? `<div class="home-log"><span class="field-label">Done before</span>${logs.map(l =>
         `<div class="small">${WK.fmtDate(l.done_on)}${l.cost != null ? ' · ' + kes(l.cost) : ''}${l.by_whom ? ' · ' + esc(l.by_whom) : ''}${l.note ? ' · ' + esc(l.note) : ''}</div>`).join('')}</div>` : ''}

@@ -840,6 +840,18 @@ th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;le
 #home-form{display:grid;gap:12px;padding:22px;}
 #home-form h2{font-size:22px;}
 .home-log{display:grid;gap:2px;max-height:140px;overflow:auto;}
+.home-tip{margin:-6px 0 14px;}
+.home-how p{margin:0 0 10px;}
+.home-how dl{margin:12px 0 0;display:grid;gap:4px;}
+.home-how dt{font-weight:600;margin-top:6px;}
+.home-how dd{margin:0;color:var(--muted);font-size:14px;}
+.home-check h2 .muted{font-family:Inter,system-ui,sans-serif;font-weight:500;}
+.home-check > .muted{margin:-4px 0 8px;}
+.home-bar{height:6px;border-radius:999px;background:var(--surface-2);overflow:hidden;margin-bottom:6px;}
+.home-bar span{display:block;height:100%;background:var(--accent);}
+.home-check input[type=checkbox]{width:18px;height:18px;flex:0 0 auto;accent-color:var(--accent);}
+.home-main-text{flex:1;min-width:0;}
+.home-row.checked .home-main-text{color:var(--muted);}
 
 /* ------------------------- Print: the Legacy book --------------------- */
 @media print{
