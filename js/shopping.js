@@ -12,6 +12,10 @@
 
   WK.section({ name: 'shopping', label: 'Shopping', load, render, reset(){ items = []; missing = false; } });
 
+  // Read by Home: what's on the list, and a way to show lines Home just added.
+  WK.shopNames = () => items.filter(i => !i.got).map(i => i.name || '');
+  WK.shopReload = async () => { try { await load(); render(); } catch (e) {} };
+
   async function load(){
     const { data, error } = await WK.db.from('shopping_items').select('*').order('sort').order('created_at');
     if (error){ missing = error.code === 'PGRST205' || error.code === '42P01'; if (missing) return; throw error; }

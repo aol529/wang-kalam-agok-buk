@@ -1,5 +1,5 @@
 /* Core: Supabase, sign-in, the section menu and small helpers. Each
-   section (Today, Vision, Planner, Review, Budget, Journal, Bible, Library, Practice, Breathe, Sounds, Systems, Blog, Gallery, Legacy, Wishlist, Shopping) registers itself with
+   section (Today, Vision, Planner, Review, Budget, Journal, Bible, Library, Practice, Breathe, Sounds, Systems, Blog, Gallery, Legacy, Wishlist, Shopping, Home) registers itself with
    WK.section(); once you are signed in, every section loads its data and
    the open one draws. The menu groups the sections into Plan, Reflect,
    Read, Calm and Keep: a bar with a sliding pill on wide screens, a dock
@@ -51,7 +51,7 @@
   // Five spaces: what to do (Plan), inner work (Reflect), reading (Read),
   // calming down (Calm) and what's kept (Keep). The CMS can change it.
   const GROUPS = [
-    { name: 'Plan',    items: ['today', 'planner', 'review', 'vision', 'money', 'budget', 'wishlist', 'shopping'] },
+    { name: 'Plan',    items: ['today', 'planner', 'review', 'vision', 'money', 'budget', 'wishlist', 'shopping', 'home'] },
     { name: 'Reflect', items: ['journal', 'practice', 'systems', 'bible'] },
     { name: 'Read',    items: ['library', 'blog'] },
     { name: 'Calm',    items: ['breathe', 'sounds'] },

@@ -817,6 +817,30 @@ th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;le
   .nb-lines .shop-qty{flex-basis:58px;width:58px;font-size:17px;}
 }
 
+/* Home: Due, Chores, Upkeep, Pantry, Papers, Contacts */
+.home-tabs{margin:0 0 16px;overflow-x:auto;scrollbar-width:none;}
+.home-tabs button{white-space:nowrap;}
+.home-badge{background:var(--gold);color:#1a1a1a;border-radius:999px;font-size:11px;font-weight:600;padding:0 6px;line-height:18px;}
+.home-due{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;}
+.home-box h2{font-size:18px;margin:0 0 8px;}
+.home-list{list-style:none;margin:0 0 10px;padding:4px 12px;display:grid;}
+.home-box .home-list{padding:0;background:none;border:0;}
+.home-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);}
+.home-row:last-child{border-bottom:0;}
+.home-main{flex:1;min-width:0;display:grid;gap:1px;cursor:pointer;}
+.home-main b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.home-when{font-size:13px;color:var(--muted);white-space:nowrap;}
+.home-row.due .home-when{color:var(--gold);font-weight:600;}
+.home-row.late .home-when,.home-row.late .muted{color:var(--danger, #b4452f);}
+.home-tick{min-width:34px;}
+.home-tick-done{min-width:34px;text-align:center;color:var(--muted);}
+.home-step{min-width:32px;padding:4px 8px;}
+.home-kind{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);min-width:68px;}
+.home-sub{font-size:14px;color:var(--muted);margin:18px 0 6px;}
+#home-form{display:grid;gap:12px;padding:22px;}
+#home-form h2{font-size:22px;}
+.home-log{display:grid;gap:2px;max-height:140px;overflow:auto;}
+
 /* ------------------------- Print: the Legacy book --------------------- */
 @media print{
   body.printing-legacy{background:#fff;color:#111;}
