@@ -1389,3 +1389,39 @@ body.is-offline .offline-note{display:block;}
 .quotes-list{display:grid;gap:12px;margin-top:12px;}
 .quotes-list .quote-text{font-family:Fraunces,Georgia,serif;font-style:italic;font-size:18px;margin:0 0 4px;}
 .today-head + .prompt-card{margin-top:8px;}
+
+/* ---------- Food (food.js) ---------- */
+.food-water{margin:0 0 10px;}
+.food-weekend{margin:0 0 10px;}
+.food-slots{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px;}
+.food-slots li{display:grid;grid-template-columns:5.5em 1fr;gap:8px;font-size:14.5px;}
+.food-time{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;padding-top:1px;}
+.food-plans{margin:0 0 14px;width:max-content;max-width:100%;overflow-x:auto;}
+.food-week{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:10px 0 14px;}
+.food-day{border:1px solid var(--line);border-radius:12px;padding:10px 12px;}
+.food-day h3{margin:0 0 8px;font-size:15px;}
+.food-day p{margin:0;}
+.food-rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;}
+.food-rules h2{font-size:18px;display:flex;align-items:center;gap:10px;}
+.food-num{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent, #1f5a47);color:#fff;font-size:14px;flex:none;}
+.food-rules ol{margin:6px 0 0;padding-left:20px;}
+.food-dl{margin:0 0 12px;display:grid;gap:2px;}
+.food-dl dt{font-weight:600;margin-top:6px;}
+.food-dl dd{margin:0;color:var(--muted);font-size:14px;}
+.food-macros{list-style:none;padding:0;margin:12px 0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+.food-macros li{background:var(--surface-2);border-radius:12px;padding:10px;display:grid;text-align:center;}
+.food-macros b{font-size:20px;}
+.food-macros span{font-size:12.5px;color:var(--muted);}
+.food-sample{margin:0;padding-left:20px;display:grid;gap:10px;font-size:14px;}
+.food-form{display:grid;gap:12px;max-width:560px;}
+.food-form h2{margin:6px 0 0;}
+.food-form label{display:grid;gap:4px;font-size:13px;font-weight:500;color:var(--muted);}
+.food-form select,.food-form input{font:inherit;color:var(--text);}
+.food-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.food-item{text-align:left;color:var(--text);}
+.food-price{white-space:nowrap;font-variant-numeric:tabular-nums;}
+.food-edit{flex-wrap:wrap;}
+.food-edit input{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-width:0;}
+.food-edit input[name=name]{flex:1 1 140px;}
+.food-edit input[name=price]{width:90px;}
+.food-edit input[name=unit]{width:120px;}

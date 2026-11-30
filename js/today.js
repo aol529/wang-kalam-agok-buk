@@ -9,7 +9,7 @@
    status; whatever you open or hide stays that way. Also: Personal
    Leadership, Days without (timers.js), entries from this day in past
    years, balance across the life areas, and on Sundays the weekly review
-   (review.js). */
+   (review.js), and the day's food from your diet plan (food.js). */
 (function(){
   const { $, esc } = WK;
   const F = WK.F;
@@ -110,6 +110,7 @@
           </ul>
         </section>` },
       routine: { title: 'Minimum home routine', hint: '', html: WK.routine.panel() },
+      food: WK.food && WK.food.panel() ? { title: 'Food', hint: WK.food.hint(), html: WK.food.panel() } : null,
       balance: { title: 'Balance', hint: 'open goals by life area', html: `
         <section class="panel balance">
           <h2>Balance</h2>
@@ -126,9 +127,9 @@
     // the rest fold into a row each; opening or hiding one is remembered
     // and wins over this order's default.
     const ORDER = {
-      morning:   ['plan', 'weekly', 'practice', 'journal', 'necessity', 'focus', 'leadership', 'timers', 'routine', 'onthisday', 'conscience', 'balance'],
-      afternoon: ['plan', 'weekly', 'focus', 'necessity', 'leadership', 'practice', 'timers', 'routine', 'journal', 'onthisday', 'conscience', 'balance'],
-      evening:   ['plan', 'weekly', 'conscience', 'journal', 'routine', 'onthisday', 'practice', 'timers', 'necessity', 'leadership', 'focus', 'balance']
+      morning:   ['plan', 'weekly', 'food', 'practice', 'journal', 'necessity', 'focus', 'leadership', 'timers', 'routine', 'onthisday', 'conscience', 'balance'],
+      afternoon: ['plan', 'weekly', 'food', 'focus', 'necessity', 'leadership', 'practice', 'timers', 'routine', 'journal', 'onthisday', 'conscience', 'balance'],
+      evening:   ['plan', 'weekly', 'conscience', 'journal', 'food', 'routine', 'onthisday', 'practice', 'timers', 'necessity', 'leadership', 'focus', 'balance']
     };
     const keys = ORDER[part].filter(k => P[k]);
     const prefs = foldPrefs();

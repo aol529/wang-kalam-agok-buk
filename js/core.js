@@ -51,7 +51,7 @@
   // Five spaces: what to do (Plan), inner work (Reflect), reading (Read),
   // calming down (Calm) and what's kept (Keep). The CMS can change it.
   const GROUPS = [
-    { name: 'Plan',    items: ['today', 'planner', 'review', 'vision', 'money', 'budget', 'wishlist', 'shopping', 'home'] },
+    { name: 'Plan',    items: ['today', 'planner', 'review', 'vision', 'money', 'budget', 'wishlist', 'shopping', 'home', 'food'] },
     { name: 'Reflect', items: ['journal', 'practice', 'systems', 'bible'] },
     { name: 'Read',    items: ['library', 'blog'] },
     { name: 'Calm',    items: ['breathe', 'sounds'] },
