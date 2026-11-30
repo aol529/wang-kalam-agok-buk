@@ -1425,3 +1425,27 @@ body.is-offline .offline-note{display:block;}
 .food-edit input[name=name]{flex:1 1 140px;}
 .food-edit input[name=price]{width:90px;}
 .food-edit input[name=unit]{width:120px;}
+
+/* ---------- Hunt (hunt.js) ---------- */
+.hunt-wrap{display:grid;grid-template-columns:minmax(280px,440px) 1fr;gap:20px;align-items:start;}
+@media (max-width:760px){.hunt-wrap{grid-template-columns:1fr;}}
+.hunt-card{aspect-ratio:.72;border-radius:20px;display:flex;justify-content:center;padding:40px 18px;box-shadow:var(--shadow);}
+.hunt-top{align-items:flex-start;}.hunt-middle{align-items:center;}.hunt-bottom{align-items:flex-end;}
+.hunt-box{border-radius:14px;padding:18px;text-align:center;color:#fff;max-width:100%;}
+.hunt-text{margin:0;font-size:var(--hunt-size,26px);line-height:1.2;}
+.hunt-box.serif .hunt-text,.hunt-box.serif .hunt-by{font-family:var(--font-head, Fraunces, Georgia, serif);}
+.hunt-by{margin:10px 0 0;font-style:italic;opacity:.85;font-size:calc(var(--hunt-size,26px) * .6);}
+.hunt-msg{color:#fff;text-align:center;align-self:center;margin:0;}
+.hunt-side{display:grid;gap:12px;}
+.hunt-row{display:flex;flex-wrap:wrap;gap:8px;}
+.hunt-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;align-items:start;}
+.hunt-chips{display:flex;flex-wrap:wrap;gap:6px;}
+.hunt-chip{border:0;border-radius:999px;padding:6px 12px;background:var(--surface-2);color:var(--text);font:inherit;font-size:13px;cursor:pointer;}
+.hunt-chip.on{background:var(--accent, #1f5a47);color:#fff;}
+.hunt-src{display:flex;gap:10px;align-items:flex-start;font-weight:400;color:var(--text);}
+.hunt-swatches{display:flex;gap:8px;flex-wrap:wrap;}
+.hunt-swatch{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);cursor:pointer;}
+.hunt-swatch.on{outline:3px solid var(--text);outline-offset:2px;}
+#hunt-preview .hunt-card{aspect-ratio:1.1;box-shadow:none;}
+.food-form label.hunt-src{display:flex;gap:10px;align-items:flex-start;}
+.food-form label.hunt-src input{margin-top:4px;}

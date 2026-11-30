@@ -174,5 +174,5 @@
     };
   });
 
-  WK.quotes = { load, card, bind, reset(){ quotes = []; missing = false; } };
+  WK.quotes = { load, card, bind, all: () => quotes, reset(){ quotes = []; missing = false; } };
 })();
