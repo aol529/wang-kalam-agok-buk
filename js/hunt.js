@@ -22,7 +22,7 @@
   const SWATCHES = [0xFF1F5A47, 0xFF16302A, 0xFF1E3A5F, 0xFF4A2545, 0xFF7A3B2E, 0xFF3A3A3A, 0xFF000000, 0xFFC9932B];
   const DEFAULTS = { authors: [], topics: [], keywords: [], exclude: [], minLength: 20, maxLength: 240,
     sources: SOURCES.filter(s => s[3]).map(s => s[0]), background: 'colour', colour: 0xFF1F5A47, textSize: 26,
-    position: 'middle', boxOpacity: 45, serif: true, wallpaper: false, wallpaperWhere: 'both', wallpaperHours: 6, wallpaperFrom: 'kept', banned: [] };
+    position: 'middle', boxOpacity: 45, serif: true, wallpaper: false, wallpaperWhere: 'both', wallpaperHours: 6, wallpaperFrom: 'kept', banned: [], sites: [] };
 
   let set = Object.assign({}, DEFAULTS);
   let missing = false;          // sql/22 not run yet: settings stay in this browser
@@ -98,10 +98,10 @@
   }
 
   // ---------- the other three, through the helper ----------
-  async function helper(source, kind, q, page){
+  async function helper(source, kind, q, page, url){
     if (helperMissing) return [];
     try {
-      const { data, error } = await WK.db.functions.invoke('hunt-fetch', { body: { source, kind, q: q || '', page: page || 1 } });
+      const { data, error } = await WK.db.functions.invoke('hunt-fetch', { body: { source, kind, q: q || '', page: page || 1, url: url || '' } });
       if (error){ if (error.context && error.context.status === 404 || /not found|Failed to send/i.test(error.message || '')) helperMissing = true; return []; }
       return (data && data.quotes) || [];
     } catch (e){ return []; }
@@ -131,6 +131,11 @@
       s.keywords.slice(0, 2).forEach(k => jobs.push(helper('goodreads', 'search', k, page)));
       if (!authors.length && !topics.length && !s.keywords.length) jobs.push(helper('goodreads', 'random', '', page));
     }
+    (s.sites || []).filter(x => x.on !== false && x.url).forEach(site => {
+      if (site.url.includes('{q}')) [...new Set([...authors, ...topics, ...s.keywords.slice(0, 2)])].slice(0, 4).forEach(w => jobs.push(helper('site', 'random', w, 1, site.url)));
+      else jobs.push(helper('site', 'random', '', 1, site.url).then(l => l.filter(q => (!authors.length || authors.some(a => (q.author + ' ' + q.text).toLowerCase().includes(a.toLowerCase())))
+        && (!topics.length || topics.some(t => q.text.toLowerCase().includes(t.toLowerCase()))))));
+    });
     if (on('MINE') && WK.quotes && WK.quotes.all) jobs.push(Promise.resolve(WK.quotes.all().filter(q => q.text && q.text.trim())
       .map(q => ({ text: q.text.trim(), author: q.by_whom || '', work: q.source || '', site: 'My quotes', link: '' })).filter(byFilter)));
     return (await Promise.all(jobs.map(j => j.catch(() => [])))).flat();
@@ -234,7 +239,8 @@
       <button type="button" class="btn ghost small" data-h="ban">Not for me</button>` : '';
     const s = set, hunt = [s.authors.length && 'authors: ' + s.authors.join(', '), s.topics.length && 'topics: ' + s.topics.join(', '),
       s.keywords.length && 'words: ' + s.keywords.join(', ')].filter(Boolean);
-    $('hunt-for').textContent = hunt.length ? hunt.join(' · ') : 'Anything, from ' + SOURCES.filter(x => s.sources.includes(x[0])).map(x => x[1]).join(', ') + '.';
+    $('hunt-for').textContent = hunt.length ? hunt.join(' · ') : 'Anything, from ' + [...SOURCES.filter(x => s.sources.includes(x[0])).map(x => x[1]),
+      ...(s.sites || []).filter(x => x.on !== false).map(x => x.name || 'your site')].join(', ') + '.';
     document.querySelectorAll('[data-h]').forEach(b => b.onclick = () => act(b.dataset.h));
   }
 
@@ -298,6 +304,14 @@
           <h2>Where to look</h2>
           ${SOURCES.map(([k, l, hint]) => `<label class="check hunt-src"><input type="checkbox" name="src" value="${k}"${s.sources.includes(k) ? ' checked' : ''}>
             <span><b>${l}</b><br><span class="muted small">${hint}</span></span></label>`).join('')}
+          <h3 class="small">Your sites</h3>
+          <p class="muted small">Any page or feed with quotes. Put <code>{q}</code> in the address where a search word goes, and the hunt fills in your authors, topics and words.</p>
+          <div id="hunt-sites"></div>
+          <div class="hunt-site-add">
+            <input id="hunt-site-name" placeholder="Name, e.g. AZQuotes" maxlength="40">
+            <input id="hunt-site-url" placeholder="https://example.com/quotes/{q}" maxlength="300">
+            <button type="button" class="btn small" id="hunt-site-add">Add</button>
+          </div>
           ${(s.banned || []).length ? `<button type="button" class="link" id="hunt-unban">Show the ${s.banned.length} “not for me” quotes again</button>` : ''}
         </section>
         <section class="panel food-form">
@@ -321,8 +335,43 @@
         authors: words(f('authors').value), topics: words(f('topics').value), keywords: words(f('keywords').value), exclude: words(f('exclude').value),
         minLength: Math.max(0, Number(f('minLength').value) || 0), maxLength: Math.max(40, Number(f('maxLength').value) || 240),
         sources: [...el.querySelectorAll('[name=src]:checked')].map(x => x.value),
-        colour, serif: f('serif').value === '1', position: f('position').value, textSize: Number(f('textSize').value), boxOpacity: Number(f('boxOpacity').value)
+        colour, serif: f('serif').value === '1', position: f('position').value, textSize: Number(f('textSize').value), boxOpacity: Number(f('boxOpacity').value),
+        sites: sites.slice()
       });
+    };
+    // Your sites: kept in this list until Save; "Test" saves them first, since the helper only reads saved sites.
+    let sites = (s.sites || []).map(x => Object.assign({ on: true }, x));
+    const okUrl = u => { try { const x = new URL(u.replace('{q}', 'x')); return /^https?:$/.test(x.protocol); } catch (e){ return false; } };
+    const drawSites = () => {
+      $('hunt-sites').innerHTML = sites.length ? sites.map((x, i) => `<div class="hunt-site">
+          <label class="check"><input type="checkbox" data-site-on="${i}"${x.on !== false ? ' checked' : ''}> <b>${esc(x.name || 'Website')}</b></label>
+          <span class="muted small hunt-site-url">${esc(x.url)}</span>
+          <span class="hunt-site-tools">${x.url.includes('{q}') ? `<input class="hunt-site-word" data-site-word="${i}" value="courage" aria-label="Test word">` : ''}
+            <button type="button" class="btn ghost small" data-site-test="${i}">Test</button>
+            <button type="button" class="btn danger small" data-site-del="${i}">Remove</button></span>
+          <p class="small hunt-site-result" id="hunt-site-result-${i}"></p>
+        </div>`).join('') : '<p class="muted small">No sites yet.</p>';
+      el.querySelectorAll('[data-site-on]').forEach(b => b.onchange = () => { sites[b.dataset.siteOn].on = b.checked; });
+      el.querySelectorAll('[data-site-del]').forEach(b => b.onclick = () => { sites.splice(Number(b.dataset.siteDel), 1); drawSites(); });
+      el.querySelectorAll('[data-site-test]').forEach(b => b.onclick = async () => {
+        const i = Number(b.dataset.siteTest), site = sites[i], out = $('hunt-site-result-' + i);
+        b.disabled = true; out.textContent = 'Testing…';
+        set = read(); await saveSettings();
+        const word = site.url.includes('{q}') ? (el.querySelector(`[data-site-word="${i}"]`) || {}).value || 'courage' : '';
+        const found = await helper('site', 'random', word, 1, site.url);
+        b.disabled = false;
+        out.textContent = found.length ? `Found ${found.length}. For example: “${found[0].text.slice(0, 140)}”${found[0].author ? ' — ' + found[0].author : ''}`
+          : helperMissing ? 'The hunt-fetch helper isn’t reachable.' : 'No quotes found on that page. Try a page that lists quotes, or the site’s feed (RSS).';
+      });
+    };
+    drawSites();
+    $('hunt-site-add').onclick = () => {
+      const name = $('hunt-site-name').value.trim(), url = $('hunt-site-url').value.trim();
+      if (!okUrl(url)){ WK.toast('Give a full web address, starting with https://'); return; }
+      if (sites.some(x => x.url === url)){ WK.toast('That site is already in the list.'); return; }
+      sites.push({ name, url, on: true });
+      $('hunt-site-name').value = ''; $('hunt-site-url').value = '';
+      drawSites();
     };
     const preview = () => { $('hunt-preview').innerHTML = cardHtml({ text: 'The best time to plant a tree was 20 years ago. The second best time is now.', author: 'Proverb', work: '' }, read()); };
     preview();
@@ -340,10 +389,10 @@
     $('hunt-save').onclick = async () => {
       const n = read();
       if (n.minLength >= n.maxLength){ WK.toast('The shortest must be less than the longest.'); return; }
-      const before = JSON.stringify([set.authors, set.topics, set.keywords, set.exclude, set.minLength, set.maxLength, set.sources]);
+      const before = JSON.stringify([set.authors, set.topics, set.keywords, set.exclude, set.minLength, set.maxLength, set.sources, set.sites]);
       set = n;
       if (!(await saveSettings())) return;
-      if (before !== JSON.stringify([n.authors, n.topics, n.keywords, n.exclude, n.minLength, n.maxLength, n.sources])){ queue = []; history = history.slice(0, at + 1); }
+      if (before !== JSON.stringify([n.authors, n.topics, n.keywords, n.exclude, n.minLength, n.maxLength, n.sources, n.sites])){ queue = []; history = history.slice(0, at + 1); }
       editing = false;
       WK.toast('Saved. Hunting with the new settings.');
       render();

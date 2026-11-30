@@ -1449,3 +1449,12 @@ body.is-offline .offline-note{display:block;}
 #hunt-preview .hunt-card{aspect-ratio:1.1;box-shadow:none;}
 .food-form label.hunt-src{display:flex;gap:10px;align-items:flex-start;}
 .food-form label.hunt-src input{margin-top:4px;}
+.hunt-site{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:grid;gap:4px;}
+.hunt-site .check{display:flex;gap:8px;align-items:center;color:var(--text);font-weight:400;}
+.hunt-site-url{word-break:break-all;}
+.hunt-site-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
+.hunt-site-word,.hunt-site-add input{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-width:0;}
+.hunt-site-word{width:110px;}
+.hunt-site-add{display:flex;gap:6px;flex-wrap:wrap;}
+.hunt-site-add input{flex:1 1 160px;}
+.hunt-site-result{margin:0;}
