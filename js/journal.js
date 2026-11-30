@@ -176,6 +176,8 @@
   /* ---------------------------- Entry dialog --------------------------- */
   let editing = null;
   let kind = 'journal';
+  // A new entry gets its id when the dialog opens, so pictures can be added before saving.
+  let entryId = null, saved = false;
 
   function openEntry(e, preset){
     const form = $('entry-form');
@@ -199,6 +201,8 @@
     $('entry-delete').hidden = !e;
     $('entry-blog').hidden = letter;
     $('entry-error').textContent = '';
+    entryId = e ? e.id : crypto.randomUUID(); saved = !!e;
+    if (WK.pics) WK.pics.mount($('entry-pics'), 'entry', entryId);
     $('entry-dialog').showModal();
     (v.title ? form.body : form.title).focus();
   }
@@ -216,6 +220,8 @@
     form.querySelector('.area-pick').innerHTML = F.CATEGORIES.map(c =>
       `<label><input type="checkbox" name="areas" value="${esc(c.name)}"><span>${c.icon} ${esc(c.name)}</span></label>`).join('');
     $('entry-cancel').onclick = () => dlg.close();
+    // A new entry closed without saving takes its pictures with it.
+    dlg.addEventListener('close', () => { if (!saved && entryId && WK.pics) WK.pics.dropAll('entry', entryId); });
 
     // Save the open entry. Returns the saved row, or null if it wasn't saved.
     async function saveEntry(){
@@ -238,12 +244,13 @@
         updated_at: new Date().toISOString()
       };
       try {
-        const q = editing ? WK.db.from('journal_entries').update(fields).eq('id', editing.id) : WK.db.from('journal_entries').insert([fields]);
+        const q = editing ? WK.db.from('journal_entries').update(fields).eq('id', editing.id) : WK.db.from('journal_entries').insert([Object.assign({ id: entryId }, fields)]);
         const { data, error } = await q.select().single();
         if (error) throw error;
         const i = entries.findIndex(x => x.id === data.id);
         if (i >= 0) entries[i] = data; else entries.push(data);
         sortEntries();
+        editing = data; saved = true;
         return data;
       } catch (err){
         $('entry-error').textContent = 'Not saved: ' + err.message;
@@ -274,6 +281,7 @@
       if (!editing || !confirm('Delete "' + (editing.title || 'this entry') + '"?')) return;
       const { error } = await WK.db.from('journal_entries').delete().eq('id', editing.id);
       if (error){ $('entry-error').textContent = 'Not deleted: ' + error.message; return; }
+      if (WK.pics) WK.pics.dropAll('entry', editing.id);
       entries = entries.filter(x => x.id !== editing.id);
       dlg.close();
       WK.refresh();

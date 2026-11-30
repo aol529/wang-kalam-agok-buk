@@ -1368,3 +1368,12 @@ body.is-offline .offline-note{display:block;}
 .m-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 6px;}
 .m-chip{border:1px solid var(--accent);background:transparent;color:var(--accent);border-radius:999px;padding:3px 10px;font:500 12.5px Inter,system-ui,sans-serif;cursor:pointer;}
 .m-chip:hover{background:var(--accent);color:var(--accent-ink);}
+
+/* Pictures on entries (js/pics.js) */
+.pics-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.pics-row { display: flex; gap: .5rem; overflow-x: auto; padding: .25rem 0; }
+.pic { position: relative; flex: 0 0 auto; width: 88px; height: 88px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); }
+.pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pic.loading { animation: pic-pulse 1s ease-in-out infinite alternate; }
+@keyframes pic-pulse { from { opacity: .4; } to { opacity: 1; } }
+.pic-x { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; font-size: 13px; line-height: 26px; padding: 0; }
