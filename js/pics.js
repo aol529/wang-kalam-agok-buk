@@ -91,5 +91,5 @@
     draw(); reload();
   }
 
-  WK.pics = { mount, dropAll };
+  WK.pics = { mount, dropAll, shrink };
 })();

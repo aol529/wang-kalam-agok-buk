@@ -1377,3 +1377,15 @@ body.is-offline .offline-note{display:block;}
 .pic.loading { animation: pic-pulse 1s ease-in-out infinite alternate; }
 @keyframes pic-pulse { from { opacity: .4; } to { opacity: 1; } }
 .pic-x { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; font-size: 13px; line-height: 26px; padding: 0; }
+
+/* Quotes (js/quotes.js) */
+.quote-head{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.quote-body{cursor:pointer;border-radius:10px;}
+.quote-body:focus-visible{outline:2px solid var(--accent);outline-offset:3px;}
+.quote-body img{display:block;width:100%;height:auto;border-radius:10px;margin:8px 0;}  /* whole, in its own shape */
+.quote-card .quote-text{font-family:Fraunces,Georgia,serif;font-style:italic;font-size:20px;margin:6px 0 4px;}
+.quote-credit{color:var(--gold-ink);font-size:14px;margin:0 0 10px;}
+.quote-actions{display:flex;gap:8px;flex-wrap:wrap;}
+.quotes-list{display:grid;gap:12px;margin-top:12px;}
+.quotes-list .quote-text{font-family:Fraunces,Georgia,serif;font-style:italic;font-size:18px;margin:0 0 4px;}
+.today-head + .prompt-card{margin-top:8px;}

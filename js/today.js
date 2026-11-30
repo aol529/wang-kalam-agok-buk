@@ -139,6 +139,7 @@
         <h1>${greeting()}</h1>
         <p class="muted">${esc(WK.fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</p>
       </div>
+      ${WK.quotes ? WK.quotes.card('latest') : ''}
       <div class="today-grid">${keys.map((k, i) => k === 'plan' ? P[k].html : `
         <details class="today-fold" data-fold="${k}"${isOpen(k, i) ? ' open' : ''}>
           <summary><b>${esc(P[k].title)}</b>${P[k].hint ? `<span class="muted small">${esc(P[k].hint)}</span>` : ''}</summary>
@@ -172,6 +173,7 @@
         catch (err){ box.checked = !box.checked; ticked(); WK.toast('Not saved: ' + err.message); }
       };
     });
+    if (WK.quotes) WK.quotes.bind(el);
     WK.timers.bind(el);
     WK.focus.bind(el);
     WK.routine.bind(el);

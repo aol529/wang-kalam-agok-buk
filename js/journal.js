@@ -14,13 +14,15 @@
   // Read by Today and Legacy.
   WK.entries = () => entries;
 
-  WK.section({ name: 'journal', label: 'Journal', load, render, reset(){ entries = []; } });
+  WK.section({ name: 'journal', label: 'Journal', load, render, reset(){ entries = []; if (WK.quotes) WK.quotes.reset(); } });
 
   async function load(){
     const { data, error } = await WK.db.from('journal_entries').select('*')
       .order('entry_date', { ascending: false }).order('created_at', { ascending: false });
     if (error) throw error;
     entries = data || [];
+    // Quotes load with the Journal: its quote of the day, and the newest on Today.
+    if (WK.quotes) await WK.quotes.load().catch(err => console.warn('Quotes did not load:', err.message));
   }
   function sortEntries(){
     entries.sort((a, b) => (b.entry_date || '').localeCompare(a.entry_date || '') || (b.created_at || '').localeCompare(a.created_at || ''));
@@ -83,7 +85,6 @@
 
   function render(){
     const el = $('section-journal');
-    const prompt = WK.promptOfDay();
     const journal = entries.filter(e => e.kind === 'journal');
     const q = filter.q.toLowerCase();
     const list = journal.filter(e =>
@@ -96,11 +97,7 @@
         <h1>Journal</h1>
         <button type="button" class="btn primary" id="entry-new">+ New entry</button>
       </div>
-      <div class="prompt-card">
-        <span class="prompt-label">Today's prompt</span>
-        <p>${esc(prompt)}</p>
-        <button type="button" class="btn small" id="entry-prompt">Write about it</button>
-      </div>
+      ${WK.quotes ? WK.quotes.card('day') : ''}
       ${stoicPanel()}
       <div class="filters">
         <input type="search" id="j-search" placeholder="Search entries" value="${esc(filter.q)}">
@@ -114,10 +111,10 @@
         </select>
         <label class="toggle"><input type="checkbox" id="j-children"${filter.children ? ' checked' : ''}> For the future</label>
       </div>
-      <div id="j-list">${list.length ? groupByMonth(list) : `<p class="empty">${journal.length ? 'No entries match.' : 'No entries yet. Start with today’s prompt.'}</p>`}</div>`;
+      <div id="j-list">${list.length ? groupByMonth(list) : `<p class="empty">${journal.length ? 'No entries match.' : 'No entries yet. Tap + New entry to write the first.'}</p>`}</div>`;
 
     $('entry-new').onclick = () => openEntry(null, { kind: 'journal' });
-    $('entry-prompt').onclick = () => openEntry(null, { kind: 'journal', title: prompt });
+    if (WK.quotes) WK.quotes.bind(el);
     $('j-search').oninput = e => { filter.q = e.target.value; drawList(); };
     $('j-area').onchange = e => { filter.area = e.target.value; render(); };
     $('j-practice').onchange = e => { filter.practice = e.target.value; render(); };

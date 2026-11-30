@@ -213,6 +213,43 @@
 </dialog>
 
 <!-- Journal entry or letter -->
+<dialog id="quotes-dialog" class="wide-dialog" aria-labelledby="quotes-title">
+  <div class="dialog-actions">
+    <h2 id="quotes-title">Quotes</h2>
+    <span class="spacer"></span>
+    <button type="button" class="btn primary" id="quotes-new">+ Quote</button>
+    <button type="button" class="btn ghost" id="quotes-close">Close</button>
+  </div>
+  <div id="quotes-list" class="quotes-list"></div>
+</dialog>
+
+<dialog id="quote-dialog">
+  <form id="quote-form" method="dialog">
+    <h2 id="quote-dialog-title">New quote</h2>
+    <label>The quote <textarea name="text" rows="4" placeholder="Type it out, or just add a picture of it"></textarea></label>
+    <div class="row2">
+      <label>Who said it <input name="by_whom" maxlength="120"></label>
+      <label>Where from <input name="source" maxlength="160" placeholder="A book, a talk, a sign on a wall"></label>
+    </div>
+    <fieldset class="image-field">
+      <legend>Picture</legend>
+      <div class="image-preview" id="quote-preview"></div>
+      <div class="image-actions">
+        <label class="btn">Upload <input type="file" id="quote-file" accept="image/*" hidden></label>
+        <button type="button" class="btn ghost" id="quote-image-clear">Remove</button>
+      </div>
+    </fieldset>
+    <label>Why it matters <textarea name="note" rows="2" placeholder="Optional"></textarea></label>
+    <p id="quote-error" class="error" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn danger" id="quote-delete">Delete</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" id="quote-cancel">Cancel</button>
+      <button type="submit" class="btn primary" id="quote-save">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="entry-dialog" class="wide-dialog">
   <form id="entry-form" method="dialog">
     <h2 id="entry-dialog-title">New entry</h2>
@@ -381,6 +418,7 @@
 <script src="js/review.js?v=__BUILD__"></script>
 <script src="js/budget.js?v=__BUILD__"></script>
 <script src="js/pics.js?v=__BUILD__"></script>
+<script src="js/quotes.js?v=__BUILD__"></script>
 <script src="js/journal.js?v=__BUILD__"></script>
 <script src="js/bible/data-daily.js?v=__BUILD__"></script>
 <script src="js/bible/data-52week.js?v=__BUILD__"></script>
