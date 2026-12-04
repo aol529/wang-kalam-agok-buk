@@ -33,9 +33,9 @@
   let showHidden = false;
 
   WK.section({ name: 'money', label: 'Money', icon: 'money', load, render,
-    reset(){ accounts = []; cats = []; balances = {}; monthly = []; txs = []; payees = new Map(); labels = []; missing = false; found = null; } });
+    reset(){ accounts = []; cats = []; balances = {}; monthly = []; txs = []; payees = new Map(); labels = []; debts = []; payments = []; missing = false; found = null; } });
 
-  const VIEWS = [['overview', 'Overview'], ['list', 'Transactions'], ['accounts', 'Accounts'], ['categories', 'Categories & labels']];
+  const VIEWS = [['overview', 'Overview'], ['list', 'Transactions'], ['debts', 'Debts'], ['accounts', 'Accounts'], ['categories', 'Categories & labels']];
   const BOOKS = [['all', 'All'], ['personal', 'Personal'], ['business', 'Business']];
   const bookOf = x => (x && x.book) || 'personal';
   const inBook = x => book === 'all' || bookOf(x) === book;
@@ -84,7 +84,7 @@
     missing = false;
     accounts = a.data || []; cats = c.data || [];
     if (!accounts.length) return;
-    await Promise.all([loadBalances(), loadMonthly(), loadMonth(), loadPayees(), loadLabels()]);
+    await Promise.all([loadBalances(), loadMonthly(), loadMonth(), loadPayees(), loadLabels(), loadDebts()]);
   }
   // Labels (sql/14); without that file there are none and no book split.
   async function loadLabels(){
@@ -179,13 +179,14 @@
       </div>
       ${hasBooks ? `<div class="subtabs money-book" role="radiogroup" aria-label="Personal or business">${BOOKS.map(([k, l]) => `<button type="button" role="radio" data-book="${k}" aria-checked="${k === book}" aria-current="${k === book}">${l}</button>`).join('')}</div>` : ''}
       <div class="subtabs money-tabs" role="tablist">${VIEWS.map(([k, l]) => `<button type="button" role="tab" data-view="${k}" aria-selected="${k === view}" aria-current="${k === view}">${l}</button>`).join('')}</div>
-      <div id="money-body">${view === 'list' ? listHtml() : view === 'accounts' ? accountsHtml() : view === 'categories' ? categoriesHtml() : overviewHtml()}</div>`;
+      <div id="money-body">${view === 'list' ? listHtml() : view === 'debts' ? debtsHtml() : view === 'accounts' ? accountsHtml() : view === 'categories' ? categoriesHtml() : overviewHtml()}</div>`;
     $('mon-prev').onclick = () => goMonth(-1);
     $('mon-next').onclick = () => goMonth(1);
     $('mon-add').onclick = () => openTx(null);
     el.querySelectorAll('[data-book]').forEach(b => { b.onclick = () => { book = b.dataset.book; WK.store('wk_money_book', book); filt.category = ''; render(); }; });
     el.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => { view = b.dataset.view; WK.store('wk_money_view', view); render(); }; });
     bindBody(el);
+    if (view === 'debts') bindDebts(el);
   }
 
   async function goMonth(n){
@@ -1103,6 +1104,267 @@
     accounts = accounts.filter(a => a !== accEditing);
     adlg.close();
     render();
+  };
+
+
+  // ---------------- Debts (sql/23) ----------------
+  // Loans from lenders are accounts of kind 'loan'; the rest (lent to someone,
+  // borrowed from someone) are money_debts with their payments.
+  let debts = [], payments = [], debtsMissing = false;
+  async function loadDebts(){
+    const [d, p] = await Promise.all([
+      WK.db.from('money_debts').select('*').order('closed').order('due_on', { nullsFirst: false }).order('created_at'),
+      WK.db.from('money_debt_payments').select('*').order('paid_on').order('created_at')
+    ]);
+    debtsMissing = !!(d.error && isMissing(d.error));
+    debts = d.error ? [] : d.data || [];
+    payments = p.error ? [] : p.data || [];
+  }
+  const paysOf = d => payments.filter(p => p.debt_id === d.id);
+  // What it came to (the first amount and anything added) and what's left.
+  function debtSums(d){
+    const ps = paysOf(d);
+    const total = num(d.amount) + ps.filter(p => p.kind === 'more').reduce((a, p) => a + num(p.amount), 0);
+    const paid = ps.filter(p => p.kind !== 'more').reduce((a, p) => a + num(p.amount), 0);
+    return { total, paid, left: Math.max(0, total - paid) };
+  }
+  const dueText = d => {
+    if (!d.due_on || d.closed) return '';
+    const days = Math.round((new Date(d.due_on + 'T00:00:00') - new Date(WK.isoDate() + 'T00:00:00')) / 864e5);
+    const when = new Date(d.due_on + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    return days < 0 ? `<span class="debt-late">Due ${esc(when)} · ${-days} day${days === -1 ? '' : 's'} late</span>` : days === 0 ? '<span class="debt-late">Due today</span>' : `<span class="muted small">Due ${esc(when)}${days <= 14 ? ` · in ${days} day${days === 1 ? '' : 's'}` : ''}</span>`;
+  };
+  function debtCard(d){
+    const s = debtSums(d);
+    const pct = s.total ? Math.min(100, Math.round(s.paid / s.total * 100)) : 0;
+    return `<li><button type="button" class="debt-card" data-debt="${d.id}">
+      <span class="debt-top"><b>${esc(d.who || 'Someone')}</b><b class="${d.direction === 'owe' ? 'owe' : 'm-in'}">${kes(s.left)}</b></span>
+      <span class="debt-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
+      <span class="debt-meta"><span class="muted small">${s.paid ? `${kes(s.paid)} of ${kes(s.total)} paid` : `${kes(s.total)}, nothing paid yet`}</span>${dueText(d)}</span>
+      ${d.note ? `<span class="muted small debt-note">${esc(d.note)}</span>` : ''}
+    </button></li>`;
+  }
+  function debtsHtml(){
+    if (debtsMissing) return '<p class="empty">Run <code>sql/23-debts.sql</code> in Supabase to keep track of money lent and borrowed.</p>';
+    const loans = liveAccounts().filter(a => a.kind === 'loan');
+    const owedOn = a => Math.max(0, -balanceOf(a));
+    const mine = debts.filter(inBook);
+    const live = mine.filter(d => !d.closed), done = mine.filter(d => d.closed);
+    const owe = live.filter(d => d.direction === 'owe'), owed = live.filter(d => d.direction === 'owed');
+    const loanTotal = loans.reduce((a, l) => a + owedOn(l), 0);
+    const oweTotal = loanTotal + owe.reduce((a, d) => a + debtSums(d).left, 0);
+    const owedTotal = owed.reduce((a, d) => a + debtSums(d).left, 0);
+    const late = live.filter(d => d.due_on && d.due_on < WK.isoDate());
+    return `
+      <div class="bud-sum money-sum">
+        <div><span class="muted small">You owe</span><b class="${oweTotal ? 'owe' : ''}">${kes(oweTotal)}</b><span class="muted small">${loans.length ? `${kes(loanTotal)} on loans` : 'no loan accounts'}</span></div>
+        <div><span class="muted small">Owed to you</span><b class="m-in">${kes(owedTotal)}</b><span class="muted small">${owed.length} ${owed.length === 1 ? 'person' : 'people'}</span></div>
+        <div><span class="muted small">${owedTotal - oweTotal >= 0 ? 'Owed to you, all told' : 'You owe, all told'}</span><b class="${owedTotal - oweTotal < 0 ? 'owe' : ''}">${kes(Math.abs(owedTotal - oweTotal))}</b>${late.length ? `<span class="debt-late">${late.length} past the due day</span>` : ''}</div>
+      </div>
+      <div class="money-grid">
+        <section class="panel">
+          <h2>You owe <button type="button" class="link small" data-debt-new="owe">+ Add</button></h2>
+          ${owe.length ? `<ul class="debt-list">${owe.map(debtCard).join('')}</ul>` : '<p class="muted small">No one. Money you borrow from a person goes here.</p>'}
+        </section>
+        <section class="panel">
+          <h2>Owed to you <button type="button" class="link small" data-debt-new="owed">+ Add</button></h2>
+          ${owed.length ? `<ul class="debt-list">${owed.map(debtCard).join('')}</ul>` : '<p class="muted small">No one. Money you lend goes here, so it comes back.</p>'}
+        </section>
+        <section class="panel money-wide">
+          <h2>Loans <button type="button" class="link small" data-view-go="accounts">Accounts</button></h2>
+          ${loans.length ? `<ul class="money-accounts">${loans.map(a => `<li class="debt-loan"><button type="button" class="money-acc" data-acc-open="${a.id}"><span>${esc(a.name)}${a.credit_limit != null ? `<small class="muted">limit ${kes(a.credit_limit)}</small>` : ''}</span><b class="${owedOn(a) ? 'owe' : ''}">${kes(owedOn(a))}</b></button><button type="button" class="btn small" data-loan-pay="${a.id}">Pay</button></li>`).join('')}</ul>
+            <p class="muted small">Paying a loan is a transfer from M-Pesa (or another account) to it, so its balance comes down.</p>`
+            : '<p class="muted small">Loans like Fuliza or M-Shwari are accounts of kind Loan, under Accounts.</p>'}
+        </section>
+        ${done.length ? `<section class="panel money-wide"><details><summary><b>Settled</b> <span class="muted small">${done.length}</span></summary><ul class="debt-list">${done.map(debtCard).join('')}</ul></details></section>` : ''}
+      </div>`;
+  }
+  function bindDebts(el){
+    el.querySelectorAll('[data-debt]').forEach(b => { b.onclick = () => openDebt(debts.find(d => d.id === b.dataset.debt)); });
+    el.querySelectorAll('[data-debt-new]').forEach(b => { b.onclick = () => openDebt(null, b.dataset.debtNew); });
+    el.querySelectorAll('[data-acc-open]').forEach(b => { b.onclick = () => openAccount(acc(b.dataset.accOpen)); });
+    el.querySelectorAll('[data-loan-pay]').forEach(b => { b.onclick = () => {
+      const a = acc(b.dataset.loanPay);
+      const from = liveAccounts().find(x => x.kind !== 'loan');
+      openTx({ new: true, kind: 'transfer', amount: Math.max(0, -balanceOf(a)) || null, account_id: from ? from.id : null, to_account_id: a.id, book: bookOf(a) });
+    }; });
+  }
+
+  // A Money line for a debt: it moves the account's balance but isn't spending or income ('adjust').
+  async function debtLine(accountId, out, amount, d, note, day){
+    if (!accountId || !amount) return null;
+    const row = { kind: out ? 'expense' : 'income', amount, account_id: accountId, source: 'adjust', payee: d.who || '', note,
+      occurred_at: new Date(day + 'T12:00:00+03:00').toISOString() };
+    if (hasBooks) row.book = bookOf(d);
+    const { data, error } = await WK.db.from('money_tx').insert([row]).select('id').single();
+    if (error) throw error;
+    return data.id;
+  }
+
+  const ddlg = document.createElement('dialog');
+  ddlg.className = 'money-dialog';
+  ddlg.innerHTML = `<form method="dialog" id="debt-form" class="money-form">
+    <h2 id="debt-title">Debt</h2>
+    <div class="seg" role="radiogroup" aria-label="Which way">
+      <label><input type="radio" name="debt-dir" value="owe"><span>I owe them</span></label>
+      <label><input type="radio" name="debt-dir" value="owed"><span>They owe me</span></label>
+    </div>
+    <label>Who<input id="debt-who" required maxlength="80" placeholder="A name, or a business"></label>
+    <div class="row2">
+      <label>How much (KES)<input id="debt-amount" inputmode="decimal" required placeholder="0"></label>
+      <label>Since<input type="date" id="debt-start"></label>
+    </div>
+    <div class="row2">
+      <label>Due by (optional)<input type="date" id="debt-due"></label>
+      <label id="debt-book-wrap">Personal or business<select id="debt-book"><option value="personal">Personal</option><option value="business">Business</option></select></label>
+    </div>
+    <label>Note<input id="debt-note" maxlength="200" placeholder="what it was for, how it's paid back"></label>
+    <label id="debt-acc-wrap"><span id="debt-acc-text">The money went through</span><select id="debt-acc"></select></label>
+    <p class="muted small" id="debt-acc-hint">Choosing an account adds a line there so its balance stays right. It isn't counted as spending or income.</p>
+    <div id="debt-pays" class="debt-pays">
+      <h3>Payments</h3>
+      <ul id="debt-pay-list" class="debt-pay-list"></ul>
+      <div class="debt-pay-add">
+        <select id="pay-kind" aria-label="What happened"></select>
+        <input id="pay-amount" inputmode="decimal" placeholder="KES" aria-label="Amount">
+        <input type="date" id="pay-day" aria-label="Day">
+        <select id="pay-acc" aria-label="Account"></select>
+        <input id="pay-note" maxlength="120" placeholder="note (optional)" aria-label="Note">
+        <button type="button" class="btn small" id="pay-add">Add</button>
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" id="debt-closed"> Settled (or let go): moves to Settled</label>
+    <p class="error" id="debt-error"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn ghost danger" id="debt-delete" hidden>Delete</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" id="debt-cancel">Close</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>`;
+  document.addEventListener('DOMContentLoaded', () => document.body.appendChild(ddlg));
+  let debtEditing = null;
+  const dirNow = () => (ddlg.querySelector('input[name=debt-dir]:checked') || {}).value || 'owe';
+  const accOpts = (sel) => `<option value="">— not in Money</option>` + liveAccounts().filter(a => a.kind !== 'loan').map(a => `<option value="${a.id}"${a.id === sel ? ' selected' : ''}>${esc(a.name)}</option>`).join('');
+  function debtDirUi(){
+    const owe = dirNow() === 'owe';
+    $('debt-acc-text').textContent = owe ? 'Borrowed into (optional)' : 'Lent from (optional)';
+    $('pay-kind').innerHTML = `<option value="pay">${owe ? 'I paid back' : 'They paid back'}</option><option value="more">${owe ? 'I borrowed more' : 'I lent more'}</option>`;
+  }
+  function payList(){
+    const d = debtEditing;
+    const ps = d ? paysOf(d) : [];
+    const owe = dirNow() === 'owe';
+    $('debt-pay-list').innerHTML = ps.length ? ps.map(p => `<li><span>${esc(new Date(p.paid_on + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }))}</span>
+      <span>${p.kind === 'more' ? (owe ? 'Borrowed more' : 'Lent more') : 'Paid back'}${p.note ? ` · <span class="muted">${esc(p.note)}</span>` : ''}${p.tx_id ? ' <span class="muted small" title="Has a line in Money">· in Money</span>' : ''}</span>
+      <b>${p.kind === 'more' ? '+' : '−'}${kes(p.amount)}</b><button type="button" class="link small danger" data-pay-rm="${p.id}" aria-label="Remove">✕</button></li>`).join('')
+      : '<li class="muted small">Nothing paid yet.</li>';
+    if (d){ const s = debtSums(d); $('debt-pay-list').insertAdjacentHTML('beforeend', `<li class="debt-left"><span></span><span>Left</span><b>${kes(s.left)}</b><span></span></li>`); }
+    ddlg.querySelectorAll('[data-pay-rm]').forEach(b => { b.onclick = () => removePay(b.dataset.payRm); });
+  }
+  function openDebt(d, dir){
+    if (debtsMissing){ WK.toast('Run sql/23-debts.sql in Supabase first.'); return; }
+    debtEditing = d;
+    $('debt-title').textContent = d ? (d.who || 'Debt') : dir === 'owed' ? 'Money owed to you' : 'Money you owe';
+    ddlg.querySelector(`input[name=debt-dir][value="${d ? d.direction : dir || 'owe'}"]`).checked = true;
+    $('debt-who').value = d ? d.who : '';
+    $('debt-amount').value = d ? d.amount : '';
+    $('debt-start').value = d ? d.started_on : WK.isoDate();
+    $('debt-due').value = d && d.due_on ? d.due_on : '';
+    $('debt-note').value = d ? d.note : '';
+    $('debt-book').value = d ? bookOf(d) : book === 'business' ? 'business' : 'personal';
+    $('debt-book-wrap').hidden = !hasBooks;
+    $('debt-closed').checked = !!(d && d.closed);
+    // The account only when it starts; later money goes through payments.
+    $('debt-acc-wrap').hidden = $('debt-acc-hint').hidden = !!d;
+    $('debt-acc').innerHTML = accOpts('');
+    $('debt-pays').hidden = !d;
+    $('pay-acc').innerHTML = accOpts('');
+    $('pay-amount').value = ''; $('pay-note').value = ''; $('pay-day').value = WK.isoDate();
+    $('debt-error').textContent = '';
+    $('debt-delete').hidden = !d;
+    debtDirUi(); payList();
+    ddlg.showModal();
+    setTimeout(() => (d ? $('pay-amount') : $('debt-who')).focus(), 30);
+  }
+  ddlg.querySelectorAll('input[name=debt-dir]').forEach(r => { r.onchange = () => { debtDirUi(); payList(); }; });
+  ['debt-amount', 'pay-amount'].forEach(id => { ddlg.querySelector('#' + id).oninput = e => { const v = cleanAmount(e.target.value); if (v !== e.target.value) e.target.value = v; }; });
+  ddlg.querySelector('#debt-cancel').onclick = () => ddlg.close();
+  ddlg.addEventListener('click', e => { if (e.target === ddlg) ddlg.close(); });
+  ddlg.addEventListener('close', () => { if (view === 'debts') render(); });
+  ddlg.querySelector('#debt-form').onsubmit = async e => {
+    e.preventDefault();
+    const amount = Number($('debt-amount').value) || 0;
+    if (!amount){ $('debt-error').textContent = 'How much was it?'; return; }
+    const row = { direction: dirNow(), who: $('debt-who').value.trim(), amount, started_on: $('debt-start').value || WK.isoDate(),
+      due_on: $('debt-due').value || null, note: $('debt-note').value.trim(), closed: $('debt-closed').checked, updated_at: new Date().toISOString() };
+    if (hasBooks) row.book = $('debt-book').value;
+    try {
+      if (debtEditing){
+        const { data, error } = await WK.db.from('money_debts').update(row).eq('id', debtEditing.id).select().single();
+        if (error) throw error;
+        Object.assign(debtEditing, data);
+      } else {
+        const { data, error } = await WK.db.from('money_debts').insert([Object.assign(row, { sort: debts.length })]).select().single();
+        if (error) throw error;
+        // Borrowed: money came in; lent: money went out.
+        const tx = await debtLine($('debt-acc').value, row.direction === 'owed', amount, data, row.direction === 'owe' ? 'Borrowed' : 'Lent', row.started_on);
+        if (tx){ await WK.db.from('money_debts').update({ start_tx_id: tx }).eq('id', data.id); data.start_tx_id = tx; }
+        debts.push(data);
+      }
+    } catch (err){ $('debt-error').textContent = 'Not saved: ' + err.message; return; }
+    ddlg.close();
+    await reloadAll();
+  };
+  ddlg.querySelector('#pay-add').onclick = async () => {
+    const d = debtEditing; if (!d) return;
+    const amount = Number($('pay-amount').value) || 0;
+    if (!amount){ $('debt-error').textContent = 'How much?'; $('pay-amount').focus(); return; }
+    const kind = $('pay-kind').value, day = $('pay-day').value || WK.isoDate();
+    // Money leaves you when you pay back what you owe, or lend more.
+    const out = (d.direction === 'owe') === (kind === 'pay');
+    let tx = null;
+    try {
+      tx = await debtLine($('pay-acc').value, out, amount, d, kind === 'pay' ? 'Debt paid back' : d.direction === 'owe' ? 'Borrowed more' : 'Lent more', day);
+      const { data, error } = await WK.db.from('money_debt_payments').insert([{ debt_id: d.id, kind, amount, paid_on: day, note: $('pay-note').value.trim(), tx_id: tx }]).select().single();
+      if (error) throw error;
+      payments.push(data);
+      // Paid off: it moves to Settled.
+      if (debtSums(d).left <= 0 && !d.closed){
+        await WK.db.from('money_debts').update({ closed: true, updated_at: new Date().toISOString() }).eq('id', d.id);
+        d.closed = true; $('debt-closed').checked = true; WK.toast('Paid in full. Moved to Settled.');
+      }
+    } catch (err){ $('debt-error').textContent = 'Not added: ' + err.message; return; }
+    $('pay-amount').value = ''; $('pay-note').value = ''; $('debt-error').textContent = '';
+    payList();
+    if (tx) await reloadAll();
+  };
+  async function removePay(id){
+    const p = payments.find(x => x.id === id); if (!p) return;
+    if (!confirm(p.tx_id ? 'Remove this payment and its line in Money?' : 'Remove this payment?')) return;
+    const { error } = await WK.db.from('money_debt_payments').delete().eq('id', id);
+    if (error){ $('debt-error').textContent = 'Not removed: ' + error.message; return; }
+    if (p.tx_id) await WK.db.from('money_tx').delete().eq('id', p.tx_id);
+    payments = payments.filter(x => x !== p);
+    const d = debtEditing;
+    if (d && d.closed && debtSums(d).left > 0){ await WK.db.from('money_debts').update({ closed: false }).eq('id', d.id); d.closed = false; $('debt-closed').checked = false; }
+    payList();
+    if (p.tx_id) await reloadAll();
+  }
+  ddlg.querySelector('#debt-delete').onclick = async () => {
+    const d = debtEditing; if (!d) return;
+    if (!confirm(`Delete the debt with ${d.who || 'them'} and its payments? Lines it added in Money stay.`)) return;
+    const { error } = await WK.db.from('money_debts').delete().eq('id', d.id);
+    if (error){ $('debt-error').textContent = 'Not deleted: ' + error.message; return; }
+    debts = debts.filter(x => x !== d); payments = payments.filter(p => p.debt_id !== d.id);
+    ddlg.close();
+  };
+  // Today and Review: what's owed both ways.
+  WK.debtTotals = () => {
+    const live = debts.filter(d => !d.closed);
+    return { owe: live.filter(d => d.direction === 'owe').reduce((a, d) => a + debtSums(d).left, 0),
+      owed: live.filter(d => d.direction === 'owed').reduce((a, d) => a + debtSums(d).left, 0),
+      late: live.filter(d => d.due_on && d.due_on < WK.isoDate()).length };
   };
 
   // ---------------- For the other sections ----------------

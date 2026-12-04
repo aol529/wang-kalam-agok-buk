@@ -1458,3 +1458,27 @@ body.is-offline .offline-note{display:block;}
 .hunt-site-add{display:flex;gap:6px;flex-wrap:wrap;}
 .hunt-site-add input{flex:1 1 160px;}
 .hunt-site-result{margin:0;}
+
+/* ---- Money › Debts ---- */
+.debt-list{list-style:none;margin:0;padding:0;display:grid;gap:8px;}
+.debt-card{display:grid;gap:6px;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--text);font:inherit;text-align:left;cursor:pointer;}
+.debt-card:hover{background:var(--surface-2);}
+.debt-top,.debt-meta{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;}
+.debt-top b:last-child{font-variant-numeric:tabular-nums;white-space:nowrap;}
+.debt-top b.owe{color:var(--danger);}
+.debt-bar{display:block;height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden;}
+.debt-bar i{display:block;height:100%;background:var(--accent);border-radius:3px;}
+.debt-late{color:var(--danger);font-size:.85em;font-weight:600;}
+.debt-note{display:block;}
+.debt-loan{display:flex;align-items:center;gap:8px;}
+.debt-loan .money-acc{flex:1;}
+.debt-pays{border-top:1px solid var(--line);padding-top:8px;margin-top:4px;}
+.debt-pays h3{margin:0 0 6px;font-size:1rem;}
+.debt-pay-list{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:2px;}
+.debt-pay-list li{display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;align-items:baseline;padding:4px 0;border-bottom:1px solid var(--line);font-size:.92em;}
+.debt-pay-list li b{font-variant-numeric:tabular-nums;white-space:nowrap;}
+.debt-pay-list li.debt-left{border-bottom:0;font-weight:600;}
+.debt-pay-add{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.debt-pay-add #pay-note{grid-column:1 / -1;}
+.debt-pay-add #pay-add{grid-column:1 / -1;justify-self:end;}
+@media (min-width:640px){.debt-pay-add{grid-template-columns:1.3fr 1fr 1.1fr 1.2fr;}.debt-pay-add #pay-note{grid-column:1 / 4;}.debt-pay-add #pay-add{grid-column:4;justify-self:stretch;}}
