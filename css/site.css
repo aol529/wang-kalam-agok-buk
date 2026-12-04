@@ -1484,3 +1484,11 @@ body.is-offline .offline-note{display:block;}
 @media (min-width:640px){.debt-pay-add{grid-template-columns:1.3fr 1fr 1.1fr 1.2fr;}.debt-pay-add #pay-note{grid-column:1 / 4;}.debt-pay-add #pay-add{grid-column:4;justify-self:stretch;}}
 .nb-lines .nb-day{flex:0 0 34px;width:34px;font:500 11px Inter,system-ui,sans-serif;text-align:center;color:var(--muted);background:transparent;border:1px dashed var(--rule);border-radius:999px;padding:1px 2px;}
 .nb-lines .nb-day:focus{outline:1px solid var(--rule);color:var(--pen);}
+.goal-saving{margin-top:8px;}
+.goal-saving .progress{margin-bottom:4px;}
+.goal-saving p{margin:0;}
+.m-worth{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round;}
+.m-dot{fill:var(--accent);}
+.m-dot.owe{fill:var(--danger);}
+.m-zero{stroke:var(--danger);stroke-width:1;stroke-dasharray:4 4;opacity:.6;}
+.money-letter{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;}

@@ -109,6 +109,24 @@
     });
     wire($('view-board'));
   }
+  // A savings goal (sql/25): how far along from its account's real balance, and when at this pace.
+  const paces = {};
+  function savingHtml(g){
+    if (!g.target_amount) return '';
+    const acc = g.saving_account_id && WK.moneyAccounts ? WK.moneyAccounts().find(a => a.id === g.saving_account_id) : null;
+    const have = acc ? Math.max(0, acc.balance) : 0;
+    const pct = Math.min(100, Math.round(have / g.target_amount * 100));
+    const k = n => 'KES ' + Math.round(n).toLocaleString('en-KE');
+    let when = '';
+    if (acc && have < g.target_amount){
+      const pace = paces[acc.id];
+      if (pace === undefined && WK.savingPace){ paces[acc.id] = null; WK.savingPace(acc.id).then(v => { paces[acc.id] = v; if (WK.refresh) WK.refresh(); }); }
+      if (pace > 0){ const d = new Date(Date.now() + (g.target_amount - have) / pace * 864e5); when = ` · at this pace, ${esc(d.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }))}`; }
+      else if (pace !== undefined && pace !== null) when = ' · not growing in the last 90 days';
+    }
+    return `<div class="goal-saving"><div class="progress"><i style="width:${pct}%"></i></div>
+      <p class="small">${acc ? `${k(have)} of ${k(g.target_amount)} · ${pct}%` : `${k(g.target_amount)} goal · pick the account it's kept in`}${have >= g.target_amount && acc ? ' · reached ✓' : when}</p></div>`;
+  }
   function card(g){
     const img = imageOf(g);
     const c = F.catOf(g.category);
@@ -119,6 +137,7 @@
           <h3>${g.done ? '✓ ' : ''}${esc(g.title)}</h3>
           ${g.next_step ? `<p class="next">→ ${esc(g.next_step)}</p>` : ''}
           <div class="chips">${levelChip(g)}${quadChip(g)}${dateChip(g)}</div>
+          ${savingHtml(g)}
         </div>
       </article>`;
   }
@@ -260,6 +279,8 @@
           next_step: form.next_step.value.trim(),
           notes: form.notes.value.trim(),
           target_date: form.target_date.value || null,
+          ...(!$('goal-saving').hidden ? { target_amount: form.target_amount.value.replace(/\D/g, '') ? Number(form.target_amount.value.replace(/\D/g, '')) : null,
+            saving_account_id: form.saving_account_id.value || null } : {}),
           done: form.done.checked,
           image_url: form.image_url.value.trim()
         };
@@ -325,6 +346,13 @@
     form.next_step.value = v.next_step || '';
     form.notes.value = v.notes || '';
     form.target_date.value = v.target_date || '';
+    // Saving towards (sql/25): only once the columns are there and Money has accounts.
+    const accs = WK.moneyAccounts ? WK.moneyAccounts() : [];
+    const hasSaving = goals.some(x => 'target_amount' in x);
+    $('goal-saving').hidden = !hasSaving;
+    form.target_amount.value = v.target_amount != null ? v.target_amount : '';
+    form.saving_account_id.innerHTML = '<option value="">— no account</option>' + accs.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
+    form.saving_account_id.value = v.saving_account_id || '';
     form.done.checked = !!v.done;
     form.image_url.value = v.image_url || '';
     $('goal-delete').hidden = !g;

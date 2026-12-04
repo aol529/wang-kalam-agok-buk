@@ -220,6 +220,7 @@
         ${bizCard}
       </div>
 
+      ${letterBanner()}
       <div class="money-grid">
         <section class="panel">
           <h2>Accounts <button type="button" class="link small" data-view-go="accounts">All</button></h2>
@@ -238,6 +239,11 @@
           <h2>Twelve months</h2>
           ${trendChart()}
         </section>
+
+        ${book === 'all' || !hasBooks ? `<section class="panel money-wide">
+          <h2>Net worth over time</h2>
+          ${worthChart()}
+        </section>` : ''}
 
         ${biz ? '' : budgetPanel()}
         ${payeesPanel()}
@@ -306,6 +312,73 @@
   }
 
   // Spent and received side by side, one pair of columns a month.
+  // What you held less what you owed at each month's end: today's balances, with the months
+  // after it taken back off (every line's effect on its account, fees and corrections too).
+  function worthHistory(){
+    const now = WK.isoDate().slice(0, 7);
+    const net = accounts.reduce((a, x) => a + balanceOf(x), 0);
+    const flow = {};
+    monthly.forEach(r => {
+      const v = r.kind === 'income' ? num(r.total) - num(r.fees) : r.kind === 'expense' ? -(num(r.total) + num(r.fees)) : -num(r.fees);
+      flow[r.month] = (flow[r.month] || 0) + v;
+    });
+    const ms = Array.from({ length: 12 }, (_, i) => shift(now, i - 11));
+    return ms.map(m => ({ m, v: net - Object.keys(flow).filter(k => k > m).reduce((a, k) => a + flow[k], 0) }));
+  }
+  // In the first week of a month: last month in money, as a journal entry to read over and keep.
+  function letterBanner(){
+    const now = WK.isoDate();
+    if (Number(now.slice(8, 10)) > 7 || !WK.openEntry) return '';
+    const m = shift(now.slice(0, 7), -1), s = stats(m);
+    if (!s.n) return '';
+    return `<div class="panel money-letter"><span>${esc(monthName(m, { month: 'long' }))} is done: <b>${kes(s.spent)}</b> out, <b>${kes(s.inn)}</b> in.</span>
+      <button type="button" class="btn small" id="money-letter">Keep it in the journal</button></div>`;
+  }
+  function monthLetter(m){
+    const s = stats(m), before = stats(shift(m, -1));
+    const left = s.inn - s.spent;
+    const top = [...s.byCat].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, v]) => `- ${catLabel(cat(id))}: ${kes(v)}`).join('\n');
+    const w = worthHistory().find(x => x.m === m), w0 = worthHistory().find(x => x.m === shift(m, -1));
+    const items = (WK.budgetItems ? WK.budgetItems() : []).filter(i => i.monthly);
+    const paid = items.filter(i => (i.paid || []).includes(m));
+    const settled = debts.filter(d => d.closed && (d.updated_at || '').slice(0, 7) === m);
+    const lines = [
+      `Received ${kes(s.inn)}, spent ${kes(s.spent)} (${kes(s.fees)} of it transaction costs). ${left >= 0 ? `Left over: ${kes(left)}` : `Overspent: ${kes(-left)}`}.`,
+      before.spent ? `Spending was ${s.spent > before.spent ? 'up' : 'down'} ${Math.abs(Math.round((s.spent - before.spent) / before.spent * 100))}% on ${monthName(shift(m, -1), { month: 'long' })}.` : '',
+      top ? `Where it went:\n${top}` : '',
+      w && w0 ? `Net worth: ${kes(w.v)} at the month's end (${w.v - w0.v >= 0 ? 'up' : 'down'} ${kes(Math.abs(w.v - w0.v))}).` : '',
+      items.length ? `Budget: ${paid.length} of ${items.length} monthly items paid.` : '',
+      settled.length ? `Debts settled: ${settled.map(d => d.who || 'one').join(', ')}.` : '',
+      '',
+      'What went well:\n\n',
+      'What I would do differently:\n\n',
+      'Next month I will:\n',
+    ];
+    return lines.filter((l, i) => l !== '' || i === 6).join('\n\n').replace(/\n{3,}/g, '\n\n');
+  }
+
+  function worthChart(){
+    const data = worthHistory();
+    const vals = data.map(d => d.v);
+    let lo = Math.min(...vals, 0), hi = Math.max(...vals, 0);
+    if (hi === lo) hi = lo + 1;
+    const W = 640, H = 180, pad = { l: 52, r: 10, t: 12, b: 24 };
+    const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b, step = iw / 11;
+    const x = i => pad.l + i * step, y = v => pad.t + (hi - v) / (hi - lo) * ih;
+    const line = data.map((d, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(d.v).toFixed(1)}`).join('');
+    const first = data[0].v, last = data[data.length - 1].v;
+    const dt = WK.debtTotals ? WK.debtTotals() : null;
+    const people = dt ? dt.owed - dt.owe : 0;
+    return `<p class="small">${kes(last)} now · ${last - first >= 0 ? 'up' : 'down'} ${kes(Math.abs(last - first))} on a year ago${people ? ` · ${kes(last + people)} counting debts with people` : ''}</p>
+      <svg class="m-trend" viewBox="0 0 ${W} ${H}" role="img" aria-label="Net worth at each month's end, the last twelve months">
+        ${[hi, (hi + lo) / 2, lo].map(t => `<line class="m-grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(t)}" y2="${y(t)}"/><text class="m-axis" x="${pad.l - 6}" y="${y(t) + 4}" text-anchor="end">${kesShort(t)}</text>`).join('')}
+        ${lo < 0 && hi > 0 ? `<line class="m-zero" x1="${pad.l}" x2="${W - pad.r}" y1="${y(0)}" y2="${y(0)}"/>` : ''}
+        <path class="m-worth" d="${line}"/>
+        ${data.map((d, i) => `<circle class="m-dot${d.v < 0 ? ' owe' : ''}" cx="${x(i)}" cy="${y(d.v)}" r="3.5"><title>${esc(monthName(d.m))}: ${kes(d.v)}</title></circle>
+          <text class="m-axis" x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(monthName(d.m, { month: 'short' }))}</text>`).join('')}
+      </svg>`;
+  }
+
   function trendChart(){
     const ms = Array.from({ length: 12 }, (_, i) => shift(month, i - 11));
     const data = ms.map(m => { const s = stats(m); return { m, inn: s.inn, out: s.spent }; });
@@ -624,6 +697,9 @@
   }
 
   function bindBody(el){
+    const ml = el.querySelector('#money-letter');
+    if (ml) ml.onclick = () => { const m = shift(WK.isoDate().slice(0, 7), -1);
+      WK.openEntry(null, { title: `${monthName(m)} in money`, body: monthLetter(m), areas: ['Wealth & Finance'] }); };
     el.querySelectorAll('[data-tx]').forEach(b => { b.onclick = () => openTx((found || []).concat(txs).find(t => t.id === b.dataset.tx)); });
     // On Overview an account shows its lines; on Accounts it opens to be changed.
     el.querySelectorAll('[data-acc]').forEach(b => { b.onclick = () => view === 'overview' ? showLines({ account: b.dataset.acc }) : openAccount(acc(b.dataset.acc)); });
@@ -1379,6 +1455,21 @@
     return out.sort((a, b) => a.n - b.n);
   };
 
+  // Vision: the accounts a goal can be saved in, and their balances now.
+  WK.moneyAccounts = () => accounts.filter(a => !a.archived && a.kind !== 'loan').map(a => ({ id: a.id, name: a.name, balance: balanceOf(a) }));
+  // Saving pace: what came into an account, less what left it, over the last 90 days, a day.
+  WK.savingPace = async accountId => {
+    const since = new Date(Date.now() - 90 * 864e5).toISOString();
+    const { data, error } = await WK.db.from('money_tx').select('kind, amount, fee, account_id, to_account_id')
+      .or(`account_id.eq.${accountId},to_account_id.eq.${accountId}`).gte('occurred_at', since);
+    if (error) return null;
+    let net = 0;
+    (data || []).forEach(t => {
+      if (t.account_id === accountId) net += t.kind === 'income' ? num(t.amount) - num(t.fee) : -(num(t.amount) + num(t.fee));
+      if (t.kind === 'transfer' && t.to_account_id === accountId) net += num(t.amount);
+    });
+    return net / 90;
+  };
   // Money opened straight on Debts (from Today's "Due soon").
   WK.openDebts = () => { view = 'debts'; WK.store('wk_money_view', view); WK.show('money'); };
   // Today and Review: what's owed both ways.
