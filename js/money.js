@@ -1359,6 +1359,28 @@
     debts = debts.filter(x => x !== d); payments = payments.filter(p => p.debt_id !== d.id);
     ddlg.close();
   };
+  // Today: debts late or due within a week, and bills (Budget items with a due day, sql/24)
+  // due within three days or late, still unpaid this month. [{ when, text, late }], soonest first.
+  WK.dues = () => {
+    const today = WK.isoDate(), out = [];
+    const daysTo = iso => Math.round((new Date(iso + 'T00:00:00') - new Date(today + 'T00:00:00')) / 864e5);
+    const say = n => n < 0 ? `${-n} day${n === -1 ? '' : 's'} late` : n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
+    debts.filter(d => !d.closed && d.due_on).forEach(d => {
+      const n = daysTo(d.due_on); if (n > 7) return;
+      const left = debtSums(d).left; if (!left) return;
+      out.push({ n, late: n < 0, go: 'debts', text: `${d.direction === 'owe' ? `Pay ${d.who || 'them'}` : `${d.who || 'Someone'} owes you`} ${kes(left)} · ${say(n)}` });
+    });
+    const month = today.slice(0, 7), last = daysIn(month);
+    (WK.budgetItems ? WK.budgetItems() : []).filter(i => i.monthly && i.due_day && !(i.paid || []).includes(month)).forEach(i => {
+      const due = `${month}-${String(Math.min(i.due_day, last)).padStart(2, '0')}`;
+      const n = daysTo(due); if (n > 3) return;
+      out.push({ n, late: n < 0, go: 'budget', text: `${i.name || 'A bill'}${i.amount != null ? ' ' + kes(i.amount) : ''} · due ${say(n)}` });
+    });
+    return out.sort((a, b) => a.n - b.n);
+  };
+
+  // Money opened straight on Debts (from Today's "Due soon").
+  WK.openDebts = () => { view = 'debts'; WK.store('wk_money_view', view); WK.show('money'); };
   // Today and Review: what's owed both ways.
   WK.debtTotals = () => {
     const live = debts.filter(d => !d.closed);

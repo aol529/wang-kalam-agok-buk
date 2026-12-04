@@ -42,8 +42,11 @@
     if (error){ missing = error.code === 'PGRST205' || error.code === '42P01'; if (missing) return; throw error; }
     missing = false;
     items = data || [];
+    // The due-day column is there once sql/24-bill-days.sql has run.
+    hasDays = items.some(i => 'due_day' in i);
     await loadSpent();
   }
+  let hasDays = false;
 
   // What Money's lines paid towards each item in the month shown.
   async function loadSpent(){
@@ -129,6 +132,7 @@
             <input class="nb-amt" inputmode="numeric" value="${i.amount == null ? '' : esc(i.amount)}" placeholder="…" aria-label="Amount in KES">
             ${spent[i.id] ? `<span class="nb-real${i.amount != null && spent[i.id] > i.amount ? ' over' : ''}" title="Paid through Money in ${esc(monthName(month))}">${esc(Math.round(spent[i.id]).toLocaleString('en-KE'))}</span>` : ''}
             <button type="button" class="nb-kind" data-kind title="Tap to switch">${i.monthly ? 'monthly' : 'once'}</button>
+            ${i.monthly && hasDays ? `<input class="nb-day" inputmode="numeric" maxlength="2" value="${i.due_day == null ? '' : esc(i.due_day)}" placeholder="day" title="Day of the month it's due (1–31)" aria-label="Due day of the month">` : ''}
             <button type="button" class="nb-x" aria-label="Remove">✕</button>
           </li>`).join('')}
         </ul>
@@ -163,6 +167,15 @@
       };
       amt.onchange = () => render();
       li.querySelector('[data-kind]').onclick = () => { it.monthly = !it.monthly; save(it, true); };
+      // The day of the month a bill is due (sql/24): Today and the app remind you.
+      const day = li.querySelector('.nb-day');
+      if (day) day.oninput = () => {
+        let v = day.value.replace(/\D/g, '').slice(0, 2);
+        if (v && (Number(v) < 1 || Number(v) > 31)) v = v.slice(0, 1);
+        if (v !== day.value) day.value = v;
+        it.due_day = v === '' ? null : Number(v);
+        save(it);
+      };
       li.querySelector('.nb-x').onclick = () => remove(it);
     });
   }
@@ -172,7 +185,7 @@
     clearTimeout(saveTimers[it.id]);
     const run = async () => {
       const { error } = await WK.db.from('budget_items')
-        .update({ name: it.name, amount: it.amount, monthly: it.monthly, paid: it.paid, updated_at: new Date().toISOString() }).eq('id', it.id);
+        .update(Object.assign({ name: it.name, amount: it.amount, monthly: it.monthly, paid: it.paid, updated_at: new Date().toISOString() }, hasDays ? { due_day: it.due_day ?? null } : {})).eq('id', it.id);
       if (error) WK.toast('Not saved: ' + error.message);
     };
     if (now){ run(); render(); } else saveTimers[it.id] = setTimeout(run, 600);

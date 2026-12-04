@@ -1482,3 +1482,5 @@ body.is-offline .offline-note{display:block;}
 .debt-pay-add #pay-note{grid-column:1 / -1;}
 .debt-pay-add #pay-add{grid-column:1 / -1;justify-self:end;}
 @media (min-width:640px){.debt-pay-add{grid-template-columns:1.3fr 1fr 1.1fr 1.2fr;}.debt-pay-add #pay-note{grid-column:1 / 4;}.debt-pay-add #pay-add{grid-column:4;justify-self:stretch;}}
+.nb-lines .nb-day{flex:0 0 34px;width:34px;font:500 11px Inter,system-ui,sans-serif;text-align:center;color:var(--muted);background:transparent;border:1px dashed var(--rule);border-radius:999px;padding:1px 2px;}
+.nb-lines .nb-day:focus{outline:1px solid var(--rule);color:var(--pen);}

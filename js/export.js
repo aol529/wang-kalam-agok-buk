@@ -7,7 +7,7 @@
   const { esc } = WK;
   const F = WK.F;
 
-  const TABLES = ['goals', 'journal_entries', 'day_plans', 'routine_ticks', 'quit_timers', 'gallery_items', 'blog_posts', 'budget_items', 'wishlist_items', 'shopping_items', 'home_chores', 'home_upkeep', 'home_upkeep_log', 'home_pantry', 'home_docs', 'home_contacts', 'home_checks', 'money_accounts', 'money_categories', 'money_tx', 'pages', 'site_content'];
+  const TABLES = ['goals', 'journal_entries', 'day_plans', 'routine_ticks', 'quit_timers', 'gallery_items', 'blog_posts', 'budget_items', 'wishlist_items', 'shopping_items', 'home_chores', 'home_upkeep', 'home_upkeep_log', 'home_pantry', 'home_docs', 'home_contacts', 'home_checks', 'money_accounts', 'money_categories', 'money_tx', 'money_labels', 'money_debts', 'money_debt_payments', 'quotes', 'attachments', 'food_settings', 'food_items', 'hunt_settings', 'pages', 'site_content'];
   const PAGE = 1000;          // Supabase returns at most this many rows a request
 
   // Every row of a table, a page at a time. A table that isn't set up yet is empty.
@@ -151,10 +151,12 @@ book.html     The whole thing as a book. Open it in any web browser.
               To print it, or keep it as a PDF: File > Print > Save as PDF.
 letters.md    The letters to the future, as plain text.
 journal.md    Every journal entry, oldest first.
+quotes.md     The quotes you kept.
 vision.md     The goals on the Vision board, by life area.
 blog.md       The published blog posts.
 pages.md      The pages built in the CMS.
-photos/       The pictures from the Gallery and the Vision board.
+photos/       The pictures: the Gallery, the Vision board (vision/), quotes
+              (quotes/) and pictures added to entries and lines (attached/).
 data/         Every table as JSON, exactly as stored, to restore the
               site from if it is ever lost.
 
@@ -177,14 +179,18 @@ Keep a copy somewhere that isn't the internet: a drive, a USB stick, paper.
     // Pictures: the gallery, then the vision board's own uploads.
     const photos = [];
     const pics = d.gallery_items.slice().sort(byDate('taken_on')).map(i => ({ id: i.id, bucket: 'gallery', path: i.path, caption: i.caption, date: i.taken_on }))
-      .concat(d.goals.filter(g => g.image_path).map(g => ({ bucket: 'vision-images', path: g.image_path, caption: g.title, date: '' })));
+      .concat(d.goals.filter(g => g.image_path).map(g => ({ bucket: 'vision-images', path: g.image_path, caption: g.title, date: '' })))
+      // Quote pictures, and the pictures added to entries, goals, money lines and the rest.
+      .concat(d.quotes.filter(q => q.image_path).map(q => ({ bucket: 'quotes', path: q.image_path, caption: q.by_whom || 'quote', date: (q.created_at || '').slice(0, 10) })))
+      .concat(d.attachments.map(a => ({ bucket: 'attachments', path: a.path, caption: a.kind, date: (a.created_at || '').slice(0, 10) })));
     let n = 0, failed = 0;
     for (const p of pics){
       say(`Photos ${++n} of ${pics.length}…`);
       const { data, error } = await WK.db.storage.from(p.bucket).download(p.path);
       if (error || !data){ failed++; continue; }
       const ext = (p.path.split('.').pop() || 'jpg').toLowerCase();
-      const file = `photos/${p.bucket === 'gallery' ? '' : 'vision/'}${(p.date || 'undated')}-${slug(p.caption)}-${n}.${ext}`;
+      const dir = { gallery: '', 'vision-images': 'vision/', quotes: 'quotes/', attachments: 'attached/' }[p.bucket] ?? 'other/';
+      const file = `photos/${dir}${(p.date || 'undated')}-${slug(p.caption)}-${n}.${ext}`;
       root.file(file, data);
       photos.push(Object.assign({ file }, p));
     }
@@ -197,6 +203,8 @@ Keep a copy somewhere that isn't the internet: a drive, a USB stick, paper.
     const journal = d.journal_entries.filter(e => e.kind === 'journal').sort(byDate('entry_date'));
     root.file('letters.md', '# Letters to the future\n\n' + (letters.map(letterMd).join('') || '(none yet)\n'));
     root.file('journal.md', '# Journal\n\n' + (journal.map(entryMd).join('') || '(none yet)\n'));
+    root.file('quotes.md', '# Quotes\n\n' + (d.quotes.slice().sort(byDate('created_at')).map(q =>
+      `> ${String(q.text || '').trim().split('\n').join('\n> ')}\n\n— ${q.by_whom || 'Unknown'}${q.source ? ', ' + q.source : ''}\n${q.note ? '\n' + q.note + '\n' : ''}\n`).join('') || '(none yet)\n'));
     root.file('vision.md', '# Vision\n\n' + F.CATEGORIES.map(c => {
       const gs = d.goals.filter(g => g.category === c.name);
       return gs.length ? `## ${c.icon} ${c.name}\n\n${gs.map(goalMd).join('\n')}\n\n` : '';

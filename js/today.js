@@ -111,6 +111,16 @@
         </section>` },
       routine: { title: 'Minimum home routine', hint: '', html: WK.routine.panel() },
       food: WK.food && WK.food.panel() ? { title: 'Food', hint: WK.food.hint(), html: WK.food.panel() } : null,
+      dues: (() => {
+        const list = WK.dues ? WK.dues() : [];
+        if (!list.length) return null;
+        const late = list.filter(x => x.late).length;
+        return { title: 'Due soon', hint: late ? `${late} late` : `${list.length}`, html: `
+        <section class="panel">
+          <h2>Due soon</h2>
+          <ul class="mini-list">${list.map(x => `<li><span class="${x.late ? 'review-bad' : ''}">${esc(x.text)}</span><button type="button" class="link small" data-go="${x.go}">Open</button></li>`).join('')}</ul>
+        </section>` };
+      })(),
       balance: { title: 'Balance', hint: 'open goals by life area', html: `
         <section class="panel balance">
           <h2>Balance</h2>
@@ -127,9 +137,9 @@
     // the rest fold into a row each; opening or hiding one is remembered
     // and wins over this order's default.
     const ORDER = {
-      morning:   ['plan', 'weekly', 'food', 'practice', 'journal', 'necessity', 'focus', 'leadership', 'timers', 'routine', 'onthisday', 'conscience', 'balance'],
-      afternoon: ['plan', 'weekly', 'food', 'focus', 'necessity', 'leadership', 'practice', 'timers', 'routine', 'journal', 'onthisday', 'conscience', 'balance'],
-      evening:   ['plan', 'weekly', 'conscience', 'journal', 'food', 'routine', 'onthisday', 'practice', 'timers', 'necessity', 'leadership', 'focus', 'balance']
+      morning:   ['plan', 'dues', 'weekly', 'food', 'practice', 'journal', 'necessity', 'focus', 'leadership', 'timers', 'routine', 'onthisday', 'conscience', 'balance'],
+      afternoon: ['plan', 'dues', 'weekly', 'food', 'focus', 'necessity', 'leadership', 'practice', 'timers', 'routine', 'journal', 'onthisday', 'conscience', 'balance'],
+      evening:   ['plan', 'dues', 'weekly', 'conscience', 'journal', 'food', 'routine', 'onthisday', 'practice', 'timers', 'necessity', 'leadership', 'focus', 'balance']
     };
     const keys = ORDER[part].filter(k => P[k]);
     const prefs = foldPrefs();
@@ -157,7 +167,7 @@
     }));
     el.querySelectorAll('[data-hide]').forEach(b => b.onclick = () => { b.closest('details').open = false; saveFold(b.dataset.hide, 'closed'); });
     el.querySelectorAll('[data-stoic]').forEach(b => b.onclick = () => WK.startStoic && WK.startStoic(b.dataset.stoic));
-    el.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => WK.show(b.dataset.go); });
+    el.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => b.dataset.go === 'debts' && WK.openDebts ? WK.openDebts() : WK.show(b.dataset.go); });
     if (WK.bindPractice) WK.bindPractice(el);
     el.querySelectorAll('[data-goal]').forEach(b => { b.onclick = () => WK.openGoal(WK.goals().find(g => g.id === b.dataset.goal)); });
     el.querySelectorAll('[data-entry]').forEach(b => { b.onclick = () => WK.openEntry(entries.find(e => e.id === b.dataset.entry)); });

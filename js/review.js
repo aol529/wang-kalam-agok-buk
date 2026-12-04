@@ -112,6 +112,9 @@
     const sum = list => list.reduce((a, i) => a + (Number(i.amount) || 0), 0);
     const kes = n => 'KES ' + Math.round(n).toLocaleString('en-KE');
 
+    // Debts (sql/23): what's owed both ways now, and any past their due day.
+    const dt = WK.debtTotals ? WK.debtTotals() : null;
+    const debtLine = dt && (dt.owe || dt.owed) ? `<p class="small">Debts: you owe ${kes(dt.owe)} · owed to you ${kes(dt.owed)}${dt.late ? ` · <span class="review-bad">${dt.late} late</span>` : ''}</p>` : '';
     const moods = entries.filter(e => e.mood).map(e => e.mood);
     const gratitude = entries.map(e => (e.gratitude || '').trim()).filter(Boolean);
     const dayName = d => WK.fmtDate(d, { weekday: 'short' });
@@ -196,6 +199,7 @@
           <h2>Money</h2>
           <p class="small">Spent ${kes(data.money.out)} · received ${kes(data.money.inn)}</p>
           ${data.money.top.length ? `<ul class="mini-list">${data.money.top.map(c => `<li><span>${esc(c.name)} <span class="muted small">${kes(c.v)}</span></span></li>`).join('')}</ul>` : ''}
+          ${debtLine}
           <button type="button" class="btn small" data-go="money">Money</button>
         </section>` : ''}
 
