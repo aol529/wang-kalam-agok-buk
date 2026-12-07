@@ -204,7 +204,7 @@
     if (editing) return form(el);
     el.innerHTML = `
       <div class="section-head"><h1>Hunt</h1>
-        <div class="toolbar"><button type="button" class="btn" id="hunt-settings">⚙ Settings</button></div></div>
+        <div class="toolbar"><button type="button" class="btn" id="hunt-mine">♥ My quotes${WK.quotes && WK.quotes.all ? ' (' + WK.quotes.all().length + ')' : ''}</button><button type="button" class="btn" id="hunt-settings">⚙ Settings</button></div></div>
       <p class="muted small">Find quotes worth keeping. ← and → move through them.</p>
       ${missing ? '<p class="muted small">To share these settings with the app, run <code>sql/22-hunt.sql</code> in Supabase. Until then they stay in this browser.</p>' : ''}
       ${helperMissing ? '<p class="muted small">ZenQuotes, QuotationsPage and Goodreads need the <code>hunt-fetch</code> helper on Supabase. Until it’s deployed, the hunt uses Wikiquote and your own quotes.</p>' : ''}
@@ -218,6 +218,7 @@
           ${set.sources.includes('ZEN') ? '<p class="muted small">Some quotes provided by <a href="https://zenquotes.io" target="_blank" rel="noopener">ZenQuotes.io</a></p>' : ''}
         </div></div>`;
     $('hunt-settings').onclick = $('hunt-change').onclick = () => { editing = true; render(); };
+    $('hunt-mine').onclick = () => WK.quotes && WK.quotes.openList && WK.quotes.openList();
     draw();
     if (!current() && !loading) next();
   }

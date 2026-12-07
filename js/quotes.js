@@ -125,6 +125,8 @@
   document.addEventListener('DOMContentLoaded', () => {
     const dlg = $('quote-dialog'), f = $('quote-form');
     $('quotes-close').onclick = () => $('quotes-dialog').close();
+    // Quotes and Hunt point at each other: one place keeps them, one finds more.
+    $('quotes-hunt').onclick = () => { $('quotes-dialog').close(); WK.show('hunt'); };
     $('quotes-new').onclick = () => openEditor(null);
     $('quote-cancel').onclick = () => dlg.close();
     $('quote-file').onchange = e => { file = e.target.files[0] || null; e.target.value = ''; if (file) clearImage = false; preview(); };
@@ -174,5 +176,5 @@
     };
   });
 
-  WK.quotes = { load, card, bind, all: () => quotes, reset(){ quotes = []; missing = false; } };
+  WK.quotes = { load, card, bind, openList, all: () => quotes, reset(){ quotes = []; missing = false; } };
 })();

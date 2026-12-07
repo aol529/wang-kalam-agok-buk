@@ -6,9 +6,10 @@
    evenings with the "Have a clear conscience" checklist, the journal
    (with the evening review) and the home routine (routine.js). The first
    four show in full and the rest fold into a row each with a short
-   status; whatever you open or hide stays that way. Also: Personal
-   Leadership, Days without (timers.js), entries from this day in past
-   years, balance across the life areas, and on Sundays the weekly review
+   status; whatever you open or hide stays that way. Also: Goals
+   (Necessity, Personal Leadership and the balance across life areas in
+   one panel), Days without (timers.js), entries from this day in past
+   years, and on Sundays the weekly review
    (review.js), and the day's food from your diet plan (food.js). */
 (function(){
   const { $, esc } = WK;
@@ -72,17 +73,24 @@
         </section>` },
       focus: { title: 'Focus timer', hint: '25 minutes', html: WK.focus.panel() },
       timers: { title: 'Days without', hint: '', html: WK.timers.panel() },
-      necessity: { title: 'Necessity', hint: necessity.length ? necessity.length + ' urgent' : 'nothing urgent', html: `
-        <section class="panel">
-          <h2><span class="dot q-do"></span>Necessity <span class="muted small">Manage</span></h2>
+      // Goals from the Vision board in one panel: Necessity (urgent and
+      // important) first, then Personal Leadership (important, not urgent),
+      // then how the open goals spread across the life areas.
+      goals: { title: 'Goals', hint: necessity.length ? necessity.length + ' urgent' : leadership.length ? leadership.length + ' to focus on' : 'nothing urgent', html: `
+        <section class="panel today-goals">
+          <h2>Goals</h2>
+          <h3 class="goal-head"><span class="dot q-do"></span>Necessity <span class="muted small">Manage</span></h3>
           ${necessity.length ? `<ul class="mini-list">${necessity.map(g => `<li><button type="button" class="link" data-goal="${g.id}">${F.catOf(g.category).icon} ${esc(g.title)}</button>${g.next_step ? `<span class="muted small">→ ${esc(g.next_step)}</span>` : ''}</li>`).join('')}</ul>`
             : '<p class="empty">Nothing urgent. Spend the day in Personal Leadership.</p>'}
-        </section>` },
-      leadership: { title: 'Personal Leadership', hint: leadership.length ? leadership.length + ' goals' : '', html: `
-        <section class="panel">
-          <h2><span class="dot q-schedule"></span>Personal Leadership <span class="muted small">Focus</span></h2>
+          <h3 class="goal-head"><span class="dot q-schedule"></span>Personal Leadership <span class="muted small">Focus</span></h3>
           ${leadership.length ? `<ul class="mini-list">${leadership.slice(0, 6).map(g => `<li><button type="button" class="link" data-goal="${g.id}">${F.catOf(g.category).icon} ${esc(g.next_step || g.title)}</button>${g.next_step ? `<span class="muted small">${esc(g.title)}</span>` : ''}</li>`).join('')}</ul>`
             : '<p class="empty">No goals here yet.</p>'}
+          <details class="goal-balance balance"><summary class="muted small">Balance: open goals in each life area</summary>
+          <ul class="bars">${F.CATEGORIES.map(c => {
+            const n = goals.filter(g => g.category === c.name).length;
+            const max = Math.max(1, ...F.CATEGORIES.map(x => goals.filter(g => g.category === x.name).length));
+            return `<li class="${n ? '' : 'none'}"><span>${c.icon} ${esc(c.name)}</span><i style="--w:${Math.round(n / max * 100)}%"></i><b>${n}</b></li>`;
+          }).join('')}</ul></details>
           <button type="button" class="btn small" data-go="vision">Vision board</button>
         </section>` },
       journal: { title: 'Journal', hint: wroteToday ? 'written ✓' : 'not yet today', html: `
@@ -120,26 +128,16 @@
           <h2>Due soon</h2>
           <ul class="mini-list">${list.map(x => `<li><span class="${x.late ? 'review-bad' : ''}">${esc(x.text)}</span><button type="button" class="link small" data-go="${x.go}">Open</button></li>`).join('')}</ul>
         </section>` };
-      })(),
-      balance: { title: 'Balance', hint: 'open goals by life area', html: `
-        <section class="panel balance">
-          <h2>Balance</h2>
-          <p class="muted small">Open goals in each life area.</p>
-          <ul class="bars">${F.CATEGORIES.map(c => {
-            const n = goals.filter(g => g.category === c.name).length;
-            const max = Math.max(1, ...F.CATEGORIES.map(x => goals.filter(g => g.category === x.name).length));
-            return `<li class="${n ? '' : 'none'}"><span>${c.icon} ${esc(c.name)}</span><i style="--w:${Math.round(n / max * 100)}%"></i><b>${n}</b></li>`;
-          }).join('')}</ul>
-        </section>` }
+      })()
     };
 
     // What comes first at this time of day. The first four show in full,
     // the rest fold into a row each; opening or hiding one is remembered
     // and wins over this order's default.
     const ORDER = {
-      morning:   ['plan', 'dues', 'weekly', 'food', 'practice', 'journal', 'necessity', 'focus', 'leadership', 'timers', 'routine', 'onthisday', 'conscience', 'balance'],
-      afternoon: ['plan', 'dues', 'weekly', 'food', 'focus', 'necessity', 'leadership', 'practice', 'timers', 'routine', 'journal', 'onthisday', 'conscience', 'balance'],
-      evening:   ['plan', 'dues', 'weekly', 'conscience', 'journal', 'food', 'routine', 'onthisday', 'practice', 'timers', 'necessity', 'leadership', 'focus', 'balance']
+      morning:   ['plan', 'dues', 'weekly', 'food', 'practice', 'journal', 'goals', 'focus', 'timers', 'routine', 'onthisday', 'conscience'],
+      afternoon: ['plan', 'dues', 'weekly', 'food', 'focus', 'goals', 'practice', 'timers', 'routine', 'journal', 'onthisday', 'conscience'],
+      evening:   ['plan', 'dues', 'weekly', 'conscience', 'journal', 'food', 'routine', 'onthisday', 'practice', 'timers', 'goals', 'focus']
     };
     const keys = ORDER[part].filter(k => P[k]);
     const prefs = foldPrefs();

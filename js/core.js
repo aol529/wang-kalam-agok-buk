@@ -47,20 +47,22 @@
   let current = store('wk_section') || 'today';
   const wanted = current;   // a page section may arrive after the first draw
 
-  // The menu. A section not named here joins the last group.
-  // Five spaces: what to do (Plan), inner work (Reflect), reading (Read),
-  // calming down (Calm) and what's kept (Keep). The CMS can change it.
+  // The menu, the same five spaces as the phone app: Today, Journal,
+  // Plan, Money and Life, then everything else under More. A section not
+  // named here joins the last group. The CMS can change it.
   const GROUPS = [
-    { name: 'Plan',    items: ['today', 'planner', 'review', 'vision', 'money', 'budget', 'wishlist', 'shopping', 'home', 'food'] },
-    { name: 'Reflect', items: ['journal', 'practice', 'systems', 'bible', 'hunt'] },
-    { name: 'Read',    items: ['library', 'blog'] },
-    { name: 'Calm',    items: ['breathe', 'sounds'] },
-    { name: 'Keep',    items: ['legacy', 'gallery', 'cms'] }
+    { name: 'Everyday', items: ['today', 'journal', 'practice', 'systems', 'planner', 'review', 'home', 'food',
+                            'money', 'budget', 'wishlist', 'shopping', 'vision', 'legacy', 'hunt'] },
+    { name: 'More', items: ['bible', 'library', 'blog', 'breathe', 'sounds', 'gallery', 'cms'] }
   ];
-  const DOCK = ['today', 'planner', 'breathe', 'journal'];   // on phones; the rest under More
+  const DOCK = ['today', 'journal', 'planner', 'money'];   // on phones; the rest under More
   // Sections that share one menu item, shown as tabs above whichever is
   // open: the first is the one in the menu.
-  const FAMILIES = [['planner', 'review'], ['money', 'budget', 'wishlist', 'shopping'], ['practice', 'systems'], ['breathe', 'sounds']];
+  const FAMILIES = [['journal', 'practice', 'systems'], ['planner', 'review', 'home', 'food'],
+    ['money', 'budget', 'wishlist', 'shopping'], ['vision', 'legacy', 'hunt'], ['breathe', 'sounds']];
+  // A family's menu button is named for the space, as in the app.
+  const NAV_LABELS = { planner: 'Plan', vision: 'Life' };
+  const navLabel = s => NAV_LABELS[s.name] || s.label;
   const familyOf = name => FAMILIES.find(f => f.includes(name));
   const headOf = name => { const f = familyOf(name); return f ? f[0] : name; };
   const isTabOnly = name => { const f = familyOf(name); return !!f && f[0] !== name; };
@@ -147,7 +149,7 @@
     if (!all) list.forEach(g => { g.items = g.items.filter(s => !WK.isHidden(s.name) && !s.offMenu && !isTabOnly(s.name)); });
     return list.filter(g => all || g.items.length);
   }
-  const navBtn = (s, cls) => `<button type="button" class="${cls}" data-section="${s.name}" title="${esc(s.label)}">${WK.icon(s.icon || s.name)}<span class="nav-label">${esc(s.label)}</span></button>`;
+  const navBtn = (s, cls) => `<button type="button" class="${cls}" data-section="${s.name}" title="${esc(navLabel(s))}">${WK.icon(s.icon || s.name)}<span class="nav-label">${esc(navLabel(s))}</span></button>`;
 
   let navWired = false;
   function buildNav(){
@@ -205,7 +207,7 @@
     if (more){
       const inDock = DOCK.includes(headOf(current)), s = sections.find(x => x.name === headOf(current));
       more.setAttribute('aria-current', inDock ? 'false' : 'page');
-      more.innerHTML = inDock || !s ? `${WK.icon('more')}<span class="nav-label">More</span>` : `${WK.icon(s.icon || s.name)}<span class="nav-label">${esc(s.label)}</span>`;
+      more.innerHTML = inDock || !s ? `${WK.icon('more')}<span class="nav-label">More</span>` : `${WK.icon(s.icon || s.name)}<span class="nav-label">${esc(navLabel(s))}</span>`;
     }
     const sheet = $('nav-sheet');
     if (sheet && sheet.open) sheet.close();

@@ -53,7 +53,7 @@
   async function create(fields){
     const n = pages.length;
     const title = (fields && fields.title) || 'New page';
-    const row = Object.assign({ title, slug: uniqueSlug(title), icon: 'page', grp: 'Keep', in_menu: true, public: false, sort: n,
+    const row = Object.assign({ title, slug: uniqueSlug(title), icon: 'page', grp: 'More', in_menu: true, public: false, sort: n,
       blocks: [{ type: 'text', md: '' }] }, fields);
     const { data, error } = await WK.db.from('pages').insert([row]).select().single();
     if (error) throw error;

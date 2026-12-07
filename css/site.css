@@ -252,6 +252,11 @@ dialog::backdrop{background:rgba(10,15,12,.5);}
 .bars i{height:8px;border-radius:999px;background:linear-gradient(90deg,var(--accent) var(--w),var(--surface-2) var(--w));}
 .bars b{text-align:right;}
 .bars li.none span{color:var(--danger);}
+/* Today's Goals panel: Necessity, Personal Leadership, then Balance folded (js/today.js). */
+.today-goals .goal-head{display:flex;align-items:center;gap:8px;font-size:15px;margin:14px 0 6px;}
+.today-goals .goal-head:first-of-type{margin-top:4px;}
+.goal-balance{margin:12px 0;}
+.goal-balance summary{cursor:pointer;margin-bottom:8px;}
 
 .timers h2{justify-content:space-between;}
 .timer-list{list-style:none;margin:0;padding:0;display:grid;gap:14px;}

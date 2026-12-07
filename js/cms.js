@@ -15,7 +15,7 @@
   let site = null;            // the 'public_site' row's value
   let openPart = null;        // the content part being edited
 
-  WK.section({ name: 'cms', label: 'CMS', icon: 'cms', group: 'Keep', render, load,
+  WK.section({ name: 'cms', label: 'CMS', icon: 'cms', group: 'More', render, load,
     reset(){ C.resetAll(); WK.pages.reset(); menuRow = null; site = null; WK.setMenu(null); } });
 
   async function load(){
