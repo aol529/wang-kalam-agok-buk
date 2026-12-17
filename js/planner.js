@@ -16,6 +16,8 @@
 
   // Read by Today.
   WK.planFor = iso => plans[iso] || null;
+  // Read by Search: the days already loaded (their tasks are searched too).
+  WK.loadedPlans = () => Object.values(plans).filter(p => !p._new);
 
   // Today's "Have a clear conscience" ticks: the texts of the points done.
   // Saved on their own, so the plan and the ticks never overwrite each other.

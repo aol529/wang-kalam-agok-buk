@@ -16,6 +16,13 @@
   // A deleted gallery picture is no longer anyone's cover.
   WK.dropCover = id => posts.forEach(p => { if (p.cover_id === id) p.cover_id = null; });
 
+  // From Search: a published post opens to read, a draft in the editor.
+  WK.readPost = id => {
+    const p = posts.find(x => x.id === id);
+    if (!p) return;
+    if (p.status !== 'published'){ WK.show('blog'); openPost(p); return; }
+    editMode = false; reading = p.id; WK.show('blog');
+  };
   WK.section({ name: 'blog', label: 'Blog', load, render, reset(){ posts = []; reading = null; } });
 
   async function load(){

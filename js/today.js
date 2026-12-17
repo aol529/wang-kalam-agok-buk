@@ -28,6 +28,30 @@
     return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   }
 
+  // Days in a row with a journal entry, up to today (or up to yesterday,
+  // so the streak isn't lost before tonight's entry).
+  function streak(entries, today){
+    const days = new Set(entries.filter(e => e.kind === 'journal' && e.entry_date).map(e => e.entry_date));
+    let d = days.has(today) ? today : WK.addDays(today, -1), n = 0;
+    while (days.has(d)){ n++; d = WK.addDays(d, -1); }
+    return n;
+  }
+  // The numbers along the top: open goals, goals reached, this year's
+  // entries, the writing streak and letters to the future.
+  function stats(today){
+    const all = WK.goals ? WK.goals() : [];
+    const entries = WK.entries ? WK.entries() : [];
+    const year = today.slice(0, 4);
+    const tiles = [
+      { n: all.filter(g => !g.done).length, label: 'Active goals', go: 'vision' },
+      { n: all.filter(g => g.done).length, label: 'Goals reached', go: 'vision' },
+      { n: entries.filter(e => e.kind === 'journal' && (e.entry_date || '').startsWith(year)).length, label: 'Entries in ' + year, go: 'journal' },
+      { n: streak(entries, today), label: 'Days in a row', go: 'journal' },
+      { n: entries.filter(e => e.kind === 'letter').length, label: 'Letters to the future', go: 'legacy' }
+    ];
+    return `<div class="today-stats">${tiles.map(t => `<button type="button" class="today-stat" data-go="${t.go}"><b>${t.n}</b><span>${esc(t.label)}</span></button>`).join('')}</div>`;
+  }
+
   function render(){
     const el = $('section-today');
     const today = WK.isoDate();
@@ -145,9 +169,13 @@
 
     el.innerHTML = `
       <div class="today-head">
-        <h1>${greeting()}</h1>
-        <p class="muted">${esc(WK.fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</p>
+        <div>
+          <h1>${greeting()}</h1>
+          <p class="muted">${esc(WK.fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</p>
+        </div>
+        <button type="button" class="btn small today-search" id="today-search">🔎 Search</button>
       </div>
+      ${stats(today)}
       ${WK.quotes ? WK.quotes.card('latest') : ''}
       <div class="today-grid">${keys.map((k, i) => k === 'plan' ? P[k].html : `
         <details class="today-fold" data-fold="${k}"${isOpen(k, i) ? ' open' : ''}>
@@ -186,6 +214,7 @@
     WK.timers.bind(el);
     WK.focus.bind(el);
     WK.routine.bind(el);
+    $('today-search').onclick = () => WK.openSearch();
     $('today-write').onclick = () => WK.openEntry(null, { kind: 'journal', title: prompt });
   }
 })();

@@ -15,6 +15,8 @@
   let shown = [];             // what the wall shows, for the viewer's arrows
 
   WK.gallery = () => items;
+  // From Search: open one picture in the viewer.
+  WK.viewPhoto = id => { const i = items.findIndex(x => x.id === id); if (i < 0) return; WK.show('gallery'); shown = items.slice(); view(i); };
   WK.galleryUrl = id => { const it = items.find(i => i.id === id); return it ? signed[it.path] || '' : ''; };
 
   WK.section({ name: 'gallery', label: 'Gallery', load, render, reset(){ items = []; signed = {}; } });
