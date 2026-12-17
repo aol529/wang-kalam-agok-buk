@@ -172,6 +172,7 @@
         <div>
           <h1>${greeting()}</h1>
           <p class="muted">${esc(WK.fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</p>
+          <div class="daily-links"><button type="button" class="btn small" data-go="planner">Planner</button><button type="button" class="btn small" data-go="journal">Journal</button></div>
         </div>
         <button type="button" class="btn small today-search" id="today-search">🔎 Search</button>
       </div>

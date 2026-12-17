@@ -269,7 +269,8 @@
       <label>To <input name="to_whom" maxlength="80" placeholder="e.g. my future self, or whoever reads this one day"></label>
       <label>Open on <input type="date" name="open_on"></label>
     </div>
-    <textarea name="body" rows="12" class="entry-text"></textarea>
+    <div class="writing-tools"><button class="btn small" type="button" id="quiet" aria-pressed="false">Focus mode</button><span class="muted small" id="words"></span></div>
+    <textarea aria-label="Entry text" name="body" rows="12" class="entry-text"></textarea>
     <div id="entry-pics"></div>
     <div class="journal-only">
       <span class="field-label">Mood</span>

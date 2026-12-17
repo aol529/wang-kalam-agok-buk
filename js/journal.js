@@ -178,6 +178,22 @@
 
   function openEntry(e, preset){
     const form = $('entry-form');
+    form.classList.remove('quiet');
+    const quiet = $('quiet');
+    quiet.setAttribute('aria-pressed','false');
+    quiet.textContent = 'Focus mode';
+    quiet.onclick = () => {
+      const active = form.classList.toggle('quiet');
+      quiet.setAttribute('aria-pressed', String(active));
+      quiet.textContent = active ? 'Show details' : 'Focus mode';
+      form.body.focus();
+    };
+    function countWords(){
+      const n = (form.body.value.match(/\S+/g) || []).length;
+      $('words').textContent = n + (n === 1 ? ' word' : ' words');
+    }
+    form.body.oninput = countWords;
+    queueMicrotask(countWords);
     editing = e || null;
     const v = e || Object.assign({ kind: 'journal', entry_date: WK.isoDate(), areas: [], for_children: false }, preset);
     kind = v.kind || 'journal';

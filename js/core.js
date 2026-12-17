@@ -235,6 +235,13 @@
       return;
     }
     // Sign in, sign up, password reset and the Account dialog live in js/auth.js.
+    if (!window.supabase) {
+      $('setup').innerHTML = '<div class="signin-card"><h1>Sign-in unavailable</h1><p>The sign-in library could not load. Check your connection and try again.</p><button class="btn primary">Retry</button></div>';
+      $('setup').querySelector('button').onclick = () => location.reload();
+      $('setup').hidden = false;
+      bootDone();
+      return;
+    }
     WK.db = supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { storage: WK.authStorage } });
     WK.startAuth();
   });
