@@ -129,7 +129,7 @@
     if (!draft) startDraft();
     const label = n => { const s = WK.sections().find(x => x.name === n); return s ? s : null; };
     return `
-      <p class="lead">The order of the menu, which group each section sits in, and what's hidden. Today and the CMS always stay.</p>
+      <p class="lead">Arrange the full Menu and choose visible sections. The five main spaces keep their order. Today and CMS always stay visible.</p>
       <div class="cms-menu">${draft.groups.map((g, gi) => `
         <section class="panel">
           <h2>${esc(g.name)}</h2>

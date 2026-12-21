@@ -1,5 +1,17 @@
 # Wang' Kalam Agok Buk
 
+[Phase 06 journal guide](PHASE-06.md)
+
+See [Phase 05 Money and savings](PHASE-05.md) for required migration 27 and the new dashboard.
+
+See [Phase 04 planner](PHASE-04.md) for calendar views and task scheduling.
+
+See [Phase 03 Today dashboard](PHASE-03.md) for priorities, time blocks and reminders.
+
+See [Phase 02 navigation](PHASE-02.md) for the new layout and verification steps.
+
+See [Phase 01 rollout and recovery](PHASE-01.md) before deployment.
+
 A private personal site: journal, vision board, planner and, in time, an
 inheritance of advice for the future. Static HTML/CSS/JS backed by Supabase.
 
@@ -23,7 +35,6 @@ inheritance of advice for the future. Static HTML/CSS/JS backed by Supabase.
 - **CMS**: Content edits the built-in text and lists (the affirmation, the clear conscience list, the home routine, the working day, quadrant examples, journal and letter prompts, The Way, the prayers, the Systems cards, the breathing techniques) as plain text, saved over the original with a reset back to it. Pages builds your own pages from blocks (heading, text, picture, checklist, quote, divider), each with an icon and a place in the menu. Menu sets the order of the sections, their group, and which are hidden. Public site switches on `public.html` with a title, tagline and about, and picks the published posts, pages and pictures it shows; nothing else can be read without signing in.
 - **Legacy**: The Way (the life path explained), letters to open later, and the journal entries kept for the future. Prints as a book. "Download the archive" saves everything as one ZIP that needs no internet: book.html (The Way, letters, journal, vision, pages, blog and photos, printable to PDF), the same writing as .md files, the photos, and every table as JSON to restore from. Keep a copy on a drive once a year.
 
-The menu groups the sections into five spaces: **Plan** (Today, Planner, Vision, Budget), **Reflect** (Journal, Practice, Bible), **Read** (Library, Blog), **Calm** (Breathe) and **Keep** (Legacy, Gallery, CMS). Sections that belong together share one menu item and show as tabs above it: Planner and Review, Budget and Wishlist, Practice and Systems, Breathe and Sounds (`FAMILIES` in `js/core.js`). On phones it is a dock along the bottom, with the rest, Account and Sign out under More. The CMS's Menu tab can still change the order and groups. Icons are Lucide (ISC licence), inlined in `js/icons.js`.
 
 On deploy, `tools/bundle.mjs` joins the page's scripts into one minified `js/app.js` (one download instead of 37) and minifies `css/site.css`; locally they stay separate files. The first paint waits only for the site's own stylesheet: the Google Fonts load without blocking (text shows in a fallback serif, then swaps), Supabase and `config.js` are deferred, and a splash shows the name until sign-in or the app appears. Colours are checked for contrast (axe): gold text uses `--gold-ink`, a darker gold that stays readable on the light backgrounds.
 

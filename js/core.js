@@ -1,12 +1,4 @@
-/* Core: Supabase, sign-in, the section menu and small helpers. Each
-   section (Today, Vision, Planner, Review, Budget, Journal, Bible, Library, Practice, Breathe, Sounds, Systems, Blog, Gallery, Legacy, Wishlist, Shopping, Home) registers itself with
-   WK.section(); once you are signed in, every section loads its data and
-   the open one draws. The menu groups the sections into Plan, Reflect,
-   Read, Calm and Keep: a bar with a sliding pill on wide screens, a dock
-   along the bottom on phones with the rest in a "More" sheet. Sections
-   that belong together share one menu item and show as tabs (FAMILIES):
-   Planner and Review, Budget and Wishlist, Practice and Systems, Breathe
-   and Sounds. */
+/* Shared navigation, session lifecycle and section registration. */
 (function(){
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -47,25 +39,30 @@
   let current = store('wk_section') || 'today';
   const wanted = current;   // a page section may arrive after the first draw
 
-  // The menu, the same five spaces as the phone app: Today, Journal,
-  // Plan, Money and Life, then everything else under More. A section not
-  // named here joins the last group. The CMS can change it.
-  const GROUPS = [
-    { name: 'Everyday', items: ['today', 'journal', 'practice', 'systems', 'planner', 'review', 'home', 'food',
-                            'money', 'budget', 'wishlist', 'shopping', 'vision', 'legacy', 'hunt'] },
-    { name: 'More', items: ['bible', 'library', 'blog', 'breathe', 'sounds', 'gallery', 'cms'] }
+  // Stable primary destinations. CMS ordering applies to the full directory.
+  const SPACES = [
+    { name:'Today', icon:'today', items:['today'] },
+    { name:'Plan', icon:'planner', items:['planner','vision','review','systems'] },
+    { name:'Money', icon:'money', items:['money','budget','wishlist','shopping'] },
+    { name:'Journal', icon:'journal', items:['journal'] },
+    { name:'Life', icon:'library', items:['home','food','legacy','hunt'] }
   ];
-  const DOCK = ['today', 'journal', 'planner', 'money'];   // on phones; the rest under More
-  // Sections that share one menu item, shown as tabs above whichever is
-  // open: the first is the one in the menu.
-  const FAMILIES = [['journal', 'practice', 'systems'], ['planner', 'review', 'home', 'food'],
-    ['money', 'budget', 'wishlist', 'shopping'], ['vision', 'legacy', 'hunt'], ['breathe', 'sounds']];
-  // A family's menu button is named for the space, as in the app.
-  const NAV_LABELS = { planner: 'Plan', vision: 'Life' };
-  const navLabel = s => NAV_LABELS[s.name] || s.label;
-  const familyOf = name => FAMILIES.find(f => f.includes(name));
-  const headOf = name => { const f = familyOf(name); return f ? f[0] : name; };
-  const isTabOnly = name => { const f = familyOf(name); return !!f && f[0] !== name; };
+  const EXTRAS = [
+    { name:'Reading', items:['library','bible','blog'] },
+    { name:'Practice', items:['practice','breathe','sounds'] },
+    { name:'Gallery', items:['gallery'] }
+  ];
+  const GROUPS = [...SPACES,...EXTRAS,{ name:'Settings', items:['cms'] }];
+  const inGroup = (groups,name) => groups.find(g => g.items.includes(name));
+  const spaceFor = name => inGroup(SPACES,name) || (inGroup(EXTRAS,name) && SPACES[4]);
+  const available = g => g.items.map(n=>sections.find(s=>s.name===n))
+    .filter(s=>s && !s.offMenu && !WK.isHidden(s.name));
+  function primary(){
+    return SPACES.flatMap(g => {
+      const first = available(g)[0] || (g.name === 'Life' && EXTRAS.flatMap(available)[0]);
+      return first ? [{name:first.name,label:g.name,icon:g.icon}] : [];
+    });
+  }
   // Your own menu from the CMS: { groups: [{ name, items }], hidden: [names] }.
   let menu = null;
   const ALWAYS = ['today', 'cms'];   // never hidden, so you can't lock yourself out
@@ -99,8 +96,8 @@
     },
     sections: () => sections.slice(),
     // From the CMS: your own menu, or null for the original.
-    setMenu(m){ menu = m; buildNav(); },
-    menuGroups: () => groups(),
+    setMenu(m){ menu = m; buildNav(); drawFamilyTabs(); },
+    menuGroups: (all = false) => groups(all),
     isHidden: name => !!(menu && (menu.hidden || []).includes(name)) && !ALWAYS.includes(name),
     show(name){
       if (!sections.some(s => s.name === name)) name = 'today';
@@ -132,24 +129,14 @@
       const s = sections.find(x => x.name === n);
       if (s && !placed.has(n)){ list[i].items.push(s); placed.add(n); }
     }));
-    // A menu saved before a family had its head (Money over Budget): the
-    // head goes in just before the first of its family the menu names.
-    FAMILIES.forEach(f => {
-      const head = sections.find(x => x.name === f[0]);
-      if (!head || placed.has(head.name)) return;
-      for (const g of list){
-        const at = g.items.findIndex(x => f.includes(x.name));
-        if (at >= 0){ g.items.splice(at, 0, head); placed.add(head.name); return; }
-      }
-    });
     sections.filter(s => !placed.has(s.name)).forEach(s => {
       const g = (s.group && list.find(x => x.name === s.group)) || list[list.length - 1];
       g.items.push(s);
     });
-    if (!all) list.forEach(g => { g.items = g.items.filter(s => !WK.isHidden(s.name) && !s.offMenu && !isTabOnly(s.name)); });
+    if (!all) list.forEach(g => { g.items = g.items.filter(s => !WK.isHidden(s.name) && !s.offMenu); });
     return list.filter(g => all || g.items.length);
   }
-  const navBtn = (s, cls) => `<button type="button" class="${cls}" data-section="${s.name}" title="${esc(navLabel(s))}">${WK.icon(s.icon || s.name)}<span class="nav-label">${esc(navLabel(s))}</span></button>`;
+  const navBtn = (s, cls) => `<button type="button" class="${cls}" data-section="${esc(s.name)}" title="${esc(s.label)}">${WK.icon(s.icon || s.name)}<span class="nav-label">${esc(s.label)}</span></button>`;
 
   let navWired = false;
   function buildNav(){
@@ -157,19 +144,19 @@
     const gs = groups();
     // A rebuilt menu puts its pill in place without sliding in from the corner.
     $('nav').classList.remove('pill-ready');
-    $('nav').innerHTML = '<span class="nav-pill" aria-hidden="true"></span>' + gs.map(g => `
-      <div class="nav-group" role="group" aria-label="${esc(g.name)}">${g.items.map(s => navBtn(s, 'nav-btn')).join('')}</div>`).join('');
-    $('dock').innerHTML = DOCK.map(n => sections.find(s => s.name === n)).filter(s => s && !WK.isHidden(s.name)).map(s => navBtn(s, 'dock-btn')).join('') +
-      `<button type="button" class="dock-btn" id="dock-more" aria-haspopup="dialog">${WK.icon('more')}<span class="nav-label">More</span></button>`;
+    const roots = primary();
+    $('nav').innerHTML = '<span class="nav-pill" aria-hidden="true"></span><div class="nav-group">' +
+      roots.map(s=>navBtn(s,'nav-btn')).join('') + '</div>';
+    $('dock').innerHTML = roots.map(s=>navBtn(s,'dock-btn')).join('');
     $('nav-sheet').innerHTML = `
-      <div class="sheet-head"><b>Wang' Kalam Agok Buk</b><button type="button" class="sheet-close" aria-label="Close">${WK.icon('close')}</button></div>
+      <div class="sheet-head"><b>All sections</b><button type="button" class="sheet-close" aria-label="Close">${WK.icon('close')}</button></div>
       ${gs.map(g => `<p class="sheet-group">${esc(g.name)}</p><div class="sheet-grid">${g.items.map(s => navBtn(s, 'sheet-btn')).join('')}</div>`).join('')}
       <div class="sheet-foot"><button type="button" class="btn ghost small" data-click="account-open">Account</button><button type="button" class="btn ghost small" data-click="sign-out">Sign out</button></div>`;
     // On phones the header's Account and Sign out live here.
     $('nav-sheet').querySelectorAll('[data-click]').forEach(b => { b.onclick = () => { $('nav-sheet').close(); $(b.dataset.click).click(); }; });
     document.querySelectorAll('[data-section]').forEach(b => { if (b.closest('#nav, #dock, #nav-sheet')) b.onclick = () => WK.show(b.dataset.section); });
     const sheet = $('nav-sheet');
-    $('dock-more').onclick = () => sheet.showModal();
+    $('sections-open').onclick = () => { sheet.showModal(); sheet.scrollTop = 0; };
     sheet.querySelector('.sheet-close').onclick = () => sheet.close();
     sheet.onclick = e => { if (e.target === sheet) sheet.close(); };   // the backdrop
     if (!navWired){
@@ -180,7 +167,7 @@
     markNav();
   }
 
-  // Tabs above a section that shares its menu item (FAMILIES). They sit
+  // Secondary tabs sit
   // outside the section, so its own redraws don't touch them.
   function drawFamilyTabs(){
     let bar = $('family-tabs');
@@ -191,24 +178,33 @@
       if (!main) return;
       main.insertBefore(bar, main.querySelector('.section'));
     }
-    const fam = familyOf(current);
-    const members = fam ? fam.map(n => sections.find(s => s.name === n)).filter(s => s && !WK.isHidden(s.name)) : [];
-    bar.hidden = members.length < 2;
-    if (bar.hidden) return;
-    bar.innerHTML = members.map(s => `<button type="button" data-tab="${s.name}" aria-current="${s.name === current}">${esc(s.label)}</button>`).join('');
-    bar.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => WK.show(b.dataset.tab); });
+    const family = inGroup(SPACES,current) || inGroup(EXTRAS,current);
+    const members = family ? available(family) : [];
+    const explore = spaceFor(current)?.name === 'Life' && EXTRAS.some(g=>available(g).length);
+    bar.hidden = members.length < 2 && !explore;
+    if (bar.hidden){ bar.innerHTML=''; return; }
+    bar.setAttribute('aria-label', family.name + ' sections');
+    bar.innerHTML = members.map(s => `<button type="button" data-tab="${s.name}" aria-current="${s.name === current}">${esc(s.label)}</button>`).join('') +
+      (explore ? '<button type="button" id="explore-life" aria-haspopup="dialog" aria-controls="nav-sheet">Explore</button>' : '');
+    bar.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => {
+      WK.show(b.dataset.tab);
+      bar.querySelector('[aria-current="true"]')?.focus({preventScroll:true});
+    }; });
+    if (explore) $('explore-life').onclick = () => {
+      $('sections-open').click();
+      const extra = EXTRAS.flatMap(available)[0];
+      const btn = $('nav-sheet').querySelector('[data-section="' + extra.name + '"]');
+      if (btn){ btn.focus(); btn.scrollIntoView({block:'center'}); }
+    };
   }
 
-  // The current section in all three menus; the pill slides under it.
   function markNav(){
-    document.querySelectorAll('#nav [data-section], #dock [data-section], #nav-sheet [data-section]')
-      .forEach(b => b.setAttribute('aria-current', b.dataset.section === headOf(current) ? 'page' : 'false'));
-    const more = $('dock-more');
-    if (more){
-      const inDock = DOCK.includes(headOf(current)), s = sections.find(x => x.name === headOf(current));
-      more.setAttribute('aria-current', inDock ? 'false' : 'page');
-      more.innerHTML = inDock || !s ? `${WK.icon('more')}<span class="nav-label">More</span>` : `${WK.icon(s.icon || s.name)}<span class="nav-label">${esc(navLabel(s))}</span>`;
-    }
+    const active = spaceFor(current);
+    document.querySelectorAll('#nav [data-section], #dock [data-section]').forEach(b =>
+      b.setAttribute('aria-current', active && spaceFor(b.dataset.section) === active ? 'page' : 'false'));
+    document.querySelectorAll('#nav-sheet [data-section]').forEach(b =>
+      b.setAttribute('aria-current', b.dataset.section === current ? 'page' : 'false'));
+    $('sections-open').setAttribute('aria-current', active ? 'false' : 'page');
     const sheet = $('nav-sheet');
     if (sheet && sheet.open) sheet.close();
     movePill();

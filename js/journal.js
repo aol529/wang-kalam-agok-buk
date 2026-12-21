@@ -9,18 +9,33 @@
   const F = WK.F;
 
   let entries = [];           // journal entries and letters, newest first
-  let filter = { q: '', area: '', children: false, practice: '' };
+  const JM=WK.journalMonth;
+  const emptyFilters=()=>({q:'',area:'',children:false,practice:'',mood:'',thanks:false});
+  let filter=emptyFilters(), view='timeline', picked=WK.isoDate(), limit=40, generation=0;
+  let loading=true, failed=false;
 
   // Read by Today and Legacy.
   WK.entries = () => entries;
 
-  WK.section({ name: 'journal', label: 'Journal', load, render, reset(){ entries = []; if (WK.quotes) WK.quotes.reset(); } });
+  WK.section({ name: 'journal', label: 'Journal', load, render, reset(){ generation++; entries=[]; filter=emptyFilters(); view='timeline'; picked=WK.isoDate(); limit=40; loading=true; failed=false; if (WK.quotes) WK.quotes.reset(); } });
 
   async function load(){
-    const { data, error } = await WK.db.from('journal_entries').select('*')
-      .order('entry_date', { ascending: false }).order('created_at', { ascending: false });
-    if (error) throw error;
-    entries = data || [];
+    const ticket=++generation, rows=new Map();
+    loading=true; failed=false;
+    try {
+      for(let from=0; ;){
+        const {data,error}=await WK.db.from('journal_entries').select('*')
+          .order('entry_date',{ascending:false}).order('created_at',{ascending:false})
+          .order('id',{ascending:false}).range(from,from+499);
+        if(ticket!==generation) return;
+        if(error) throw error;
+        if(!data?.length) break;
+        for(const row of data) rows.set(row.id,row);
+        from+=data.length;
+      }
+      entries=[...rows.values()];
+    } catch(err){ if(ticket===generation) failed=true; throw err; }
+    finally { if(ticket===generation) loading=false; }
     // Quotes load with the Journal: its quote of the day, and the newest on Today.
     if (WK.quotes) await WK.quotes.load().catch(err => console.warn('Quotes did not load:', err.message));
   }
@@ -83,22 +98,79 @@
       </section>`;
   }
 
+  function monthBar(m){
+    return `<div class="jm-nav">
+      <button type="button" class="btn ghost" data-shift="-1" aria-label="Previous month">‹</button>
+      <input type="month" aria-label="Journal month" id="jm-month" value="${m}">
+      <button type="button" class="btn ghost" data-shift="1" aria-label="Next month">›</button>
+      <button type="button" class="btn small" id="jm-today">Today</button></div>`;
+  }
+  function calendar(journal,m,today){
+    const counts=new Map();
+    for(const e of journal) counts.set(e.entry_date,(counts.get(e.entry_date)||0)+1);
+    const days=+JM.end(m).slice(-2),offset=(WK.parseDate(m+'-01').getDay()+6)%7;
+    const rows=journal.filter(e=>e.entry_date===picked);
+    const label=WK.fmtDate(picked,{weekday:'long',month:'long',day:'numeric'});
+    return `<div class="jm-calendar"><section class="panel">
+      <div class="jm-days">${['Mo','Tu','We','Th','Fr','Sa','Su'].map(x=>`<span>${x}</span>`).join('')}
+        ${Array.from({length:days},(_,i)=>{
+          const d=m+'-'+String(i+1).padStart(2,'0'),n=counts.get(d)||0;
+          return `<button type="button" class="jm-cell level-${Math.min(3,n)}" data-jdate="${d}" aria-label="${d}, ${n} entries"
+            aria-pressed="${d===picked}" ${d===today?'aria-current="date"':''} ${i?'':'style="grid-column:'+(offset+1)+'"'}>
+            <b>${i+1}</b><small>${n||'·'}</small></button>`;
+        }).join('')}
+      </div><p class="muted small">Numbers below dates count entries. A dot means no entries.</p>
+      </section><section><h2>${esc(label)}</h2>
+      <button type="button" class="btn" id="jm-write">Write for this date</button>
+      <div class="entries" id="j-list">${rows.length?rows.map(entryCard).join(''):'<p class="empty">No entries for this date.</p>'}</div></section></div>`;
+  }
+  function insights(journal,m,today){
+    if(m>today.slice(0,7)) return '<p class="empty">Choose this month or an earlier one for insights.</p>';
+    const s=JM.summary(journal,m,today),rated=s.moods.reduce((n,v)=>n+v,0);
+    const has=journal.some(e=>e.title===JM.title(m));
+    const bar=(label,n,max)=>`<div class="jm-bar"><span>${esc(label)}</span><progress value="${n}" max="${max||1}" aria-label="${esc(label)}"></progress><b>${n}</b></div>`;
+    return `<div class="jm-totals">${[['Entries',s.count],['Writing days',s.days],['Best streak',s.best+(s.best===1?' day':' days')],['Gratitude notes',s.thanks]].map(([l,n])=>`<div><b>${n}</b><span>${l}</span></div>`).join('')}</div>
+      <p class="muted">Previous month${m===today.slice(0,7)?' through day '+s.through:''} · ${s.prior} writing days</p>
+      <section class="panel jm-review"><div><h2>Monthly reflection</h2>
+        <p>Look back at what you learned and choose one action for next month.</p></div>
+        <button type="button" class="btn primary" id="jm-reflect">${has?'Open reflection':'Start reflection'}</button></section>
+      <div class="jm-charts"><section class="panel"><h2>Mood check-ins · ${rated}</h2>
+      ${rated?s.moods.map((n,i)=>bar(F.MOODS[i]+' '+(i+1)+'/5',n,rated)).join(''):'<p class="muted">No moods recorded.</p>'}</section>
+      <section class="panel"><h2>Life areas</h2>${s.areas.map(([a,n])=>bar(a,n,s.count)).join('')||'<p class="muted">No areas tagged.</p>'}</section></div>
+      <p class="muted small">Through today. Excludes letters and planner recovery copies. One entry can cover several life areas.</p>`;
+  }
   function render(){
-    const el = $('section-journal');
-    const journal = entries.filter(e => e.kind === 'journal');
-    const q = filter.q.toLowerCase();
-    const list = journal.filter(e =>
-      (!filter.area || (e.areas || []).includes(filter.area)) &&
-      (!filter.children || e.for_children) &&
-      (!filter.practice || (F.STOIC.of(e) || {}).key === filter.practice) &&
-      (!q || (e.title + ' ' + e.body + ' ' + e.gratitude).toLowerCase().includes(q)));
-    el.innerHTML = `
-      <div class="section-head">
-        <h1>Journal</h1>
-        <button type="button" class="btn primary" id="entry-new">+ New entry</button>
-      </div>
-      ${WK.quotes ? WK.quotes.card('day') : ''}
-      ${stoicPanel()}
+    const el=$('section-journal'),today=WK.isoDate(),m=picked.slice(0,7);
+    const journal=entries.filter(e=>e.kind==='journal');
+    const head=`<div class="section-head"><h1>Journal</h1><button type="button" class="btn primary" id="entry-new">+ New entry</button></div>
+      <div class="subtabs jm-tabs">${['timeline','calendar','insights'].map(k=>`<button type="button" data-jview="${k}" aria-pressed="${k===view}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div>`;
+    el.innerHTML=head;
+    $('entry-new').onclick=()=>openEntry(null,{kind:'journal'});
+    el.querySelectorAll('[data-jview]').forEach(b=>b.onclick=()=>{view=b.dataset.jview;render();});
+    if(loading||failed){
+      el.insertAdjacentHTML('beforeend',loading?'<p>Loading journal…</p>':'<p>Could not load the journal. <button id="j-retry" class="btn">Retry</button></p>');
+      if(!loading) $('j-retry').onclick=async()=>{const task=load();render();try{await task;}catch{}render();};
+      return;
+    }
+    if(view!=='timeline'){
+      el.insertAdjacentHTML('beforeend',monthBar(m)+(view==='calendar'?calendar(journal,m,today):insights(journal,m,today)));
+      const change=d=>{picked=d;render();};
+      el.querySelectorAll('[data-shift]').forEach(b=>b.onclick=()=>change(JM.shift(m,+b.dataset.shift)+'-01'));
+      $('jm-month').onchange=e=>{if(/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value)) change(e.target.value+'-01');};
+      $('jm-today').onclick=()=>change(today);
+      el.querySelectorAll('[data-jdate]').forEach(b=>b.onclick=()=>{change(b.dataset.jdate);el.querySelector('[data-jdate][aria-pressed="true"]')?.focus({preventScroll:true});});
+      if(view==='calendar'){
+        $('jm-write').onclick=()=>openEntry(null,{kind:'journal',entry_date:picked});
+        wireList($('j-list'));
+      } else if($('jm-reflect')) $('jm-reflect').onclick=()=>{
+        const existing=journal.find(e=>e.title===JM.title(m));
+        openEntry(existing||null,JM.draft(m,JM.summary(journal,m,today),today));
+      };
+      return;
+    }
+    el.insertAdjacentHTML('beforeend',`
+      <details class="jm-guides"><summary>Daily quote & Stoic prompts</summary>
+      ${WK.quotes ? WK.quotes.card('day') : ''}${stoicPanel()}</details>
       <div class="filters">
         <input type="search" id="j-search" placeholder="Search entries" value="${esc(filter.q)}">
         <select id="j-area" aria-label="Life area">
@@ -111,23 +183,33 @@
         </select>
         <label class="toggle"><input type="checkbox" id="j-children"${filter.children ? ' checked' : ''}> For the future</label>
       </div>
-      <div id="j-list">${list.length ? groupByMonth(list) : `<p class="empty">${journal.length ? 'No entries match.' : 'No entries yet. Tap + New entry to write the first.'}</p>`}</div>`;
-
-    $('entry-new').onclick = () => openEntry(null, { kind: 'journal' });
-    if (WK.quotes) WK.quotes.bind(el);
-    $('j-search').oninput = e => { filter.q = e.target.value; drawList(); };
-    $('j-area').onchange = e => { filter.area = e.target.value; render(); };
-    $('j-practice').onchange = e => { filter.practice = e.target.value; render(); };
-    el.querySelectorAll('[data-stoic]').forEach(b => { b.onclick = () => WK.startStoic(b.dataset.stoic); });
-    $('j-children').onchange = e => { filter.children = e.target.checked; render(); };
-    wireList($('j-list'));
+      <div class="jm-options">
+        <select id="j-mood" aria-label="Filter mood"><option value="">Any mood</option>${F.MOODS.map((v,i)=>`<option value="${i+1}" ${filter.mood===String(i+1)?'selected':''}>${v} ${i+1}/5</option>`).join('')}</select>
+        <label class="check"><input type="checkbox" id="j-thanks" ${filter.thanks?'checked':''}> With gratitude</label>
+        <button type="button" class="btn small ghost" id="j-clear">Reset filters</button>
+      </div><p id="j-count" class="muted small" role="status"></p><div id="j-list"></div>`);
+    WK.quotes?.bind(el);
+    el.querySelectorAll('[data-stoic]').forEach(b=>b.onclick=()=>WK.startStoic(b.dataset.stoic));
+    for(const [id,key] of Object.entries({search:'q',area:'area',practice:'practice',children:'children',mood:'mood',thanks:'thanks'})){
+      const field=$('j-'+id);
+      field[id==='search'?'oninput':'onchange']=()=>{filter[key]=field.type==='checkbox'?field.checked:field.value;limit=40;drawList();};
+    }
+    $('j-clear').onclick=()=>{filter=emptyFilters();limit=40;render();};
+    drawList();
   }
-  // Search redraws only the list, so typing keeps its focus.
   function drawList(){
-    const caret = $('j-search').selectionStart;
-    render();
-    $('j-search').focus();
-    $('j-search').setSelectionRange(caret, caret);
+    const q=filter.q.trim().toLowerCase();
+    const list=entries.filter(e=>e.kind==='journal' &&
+      (!filter.area||e.areas?.includes(filter.area)) && (!filter.children||e.for_children) &&
+      (!filter.practice||F.STOIC.of(e)?.key===filter.practice) &&
+      (!filter.mood||e.mood===Number(filter.mood)) && (!filter.thanks||e.gratitude?.trim()) &&
+      (!q||[e.title,e.body,e.gratitude,e.entry_date].join(' ').toLowerCase().includes(q)));
+    $('j-count').textContent=list.length+' matching '+(list.length===1?'entry':'entries');
+    const root=$('j-list');
+    root.innerHTML=(list.length?groupByMonth(list.slice(0,limit)):'<p class="empty">No entries match. Reset filters or write a new entry.</p>')+
+      (list.length>limit?'<button type="button" class="btn" id="j-more">Show older entries</button>':'');
+    if($('j-more')) $('j-more').onclick=()=>{limit+=40;drawList();};
+    wireList(root);
   }
 
   function groupByMonth(list){
@@ -162,8 +244,9 @@
   // A new journal entry, filled in (Practice's "Write it").
   WK.openNewEntry = preset => openEntry(null, Object.assign({ kind: 'journal' }, preset));
   function wireList(root){
+    const index=new Map(entries.map(e=>[e.id,e]));
     root.querySelectorAll('[data-entry]').forEach(el => {
-      const e = entries.find(x => x.id === el.dataset.entry);
+      const e = index.get(el.dataset.entry);
       el.onclick = () => openEntry(e);
       el.onkeydown = ev => { if (ev.key === 'Enter') openEntry(e); };
     });

@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import fs from 'node:fs';
+const WK={},ctx=vm.createContext({WK,document:{addEventListener(){}},window:{},setTimeout(){},console});
+const run=name=>vm.runInContext(fs.readFileSync(new URL('../js/'+name+'.js',import.meta.url),'utf8'),ctx);
+run('core');run('journal-month');
+const jm=WK.journalMonth;
+assert.equal(jm.end('2024-02'),'2024-02-29');
+assert.equal(jm.shift('2024-01',-1),'2023-12');
+const row=(entry_date,props={})=>({kind:'journal',entry_date,...props});
+const data=[row('2024-01-04'),row('2024-01-05'),row('2024-02-01',{mood:4,areas:['Work','Work']}),row('2024-02-01',{gratitude:'Home'}),row('2024-02-02'),row('2024-02-03',{kind:'letter'}),row('2024-02-03',{title:'Planner recovery · 2024-02-03'}),row('2024-02-04'),row('2024-02-05')];
+const s=jm.summary(data,'2024-02','2024-02-04');
+assert.deepEqual(JSON.parse(JSON.stringify(s)),{count:4,days:3,best:2,thanks:1,moods:[0,0,0,1,0],areas:[['Work',1]],prior:1,through:4});
+assert.match(jm.draft('2024-02',s,'2024-02-04').body,/learn about Work/);
+assert.equal(jm.draft('2024-02',s,'2024-03-02').entry_date,'2024-02-29');
+let section;
+WK.section=x=>section=x;
+run('framework');
+run('journal');
+const rows=Array.from({length:1050},(_,id)=>row('2024-02-01',{id:String(id)}));
+const query={select(){return this},order(){return this},range(a,b){return {data:rows.slice(a,b+1)}}};
+WK.db={from:()=>query};
+await section.load();
+assert.equal(WK.entries().length,1050);
+query.range=()=>({error:new Error('offline')});
+await assert.rejects(section.load());
+assert.equal(WK.entries().length,1050);
+query.range=()=>({data:rows});
+const late=section.load();section.reset();await late;
+assert.equal(WK.entries().length,0);
+console.log('Passed journal statistics, dates, reflection, pagination, failure and logout.');
+const elements={},tabs=['timeline','calendar','insights'].map(jview=>({dataset:{jview}}));
+ctx.document.getElementById=id=>elements[id]??={
+  querySelectorAll:q=>q==='[data-jview]'?tabs:[],
+  insertAdjacentHTML(_,html){this.innerHTML+=html}
+};
+query.range=(a,b)=>({data:rows.slice(a,b+1)});
+await section.load();
+section.render();
+assert.equal((elements['j-list'].innerHTML.match(/<article/g)||[]).length,40);
+elements['j-more'].onclick();
+assert.equal((elements['j-list'].innerHTML.match(/<article/g)||[]).length,80);
+tabs[1].onclick();
+elements['jm-month'].onchange({target:{value:'2024-02'}});
+assert.equal((elements['section-journal'].innerHTML.match(/data-jdate=/g)||[]).length,29);
+tabs[2].onclick();
+assert.match(elements['section-journal'].innerHTML,/Start reflection/);
+console.log('Passed simulated Timeline, Calendar and Insights rendering.');

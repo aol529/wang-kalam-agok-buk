@@ -33,7 +33,7 @@
   let showHidden = false;
 
   WK.section({ name: 'money', label: 'Money', icon: 'money', load, render,
-    reset(){ accounts = []; cats = []; balances = {}; monthly = []; txs = []; payees = new Map(); labels = []; debts = []; payments = []; missing = false; found = null; } });
+    reset(){ monthRequest++; loadedMonth=null; accounts = []; cats = []; balances = {}; monthly = []; txs = []; payees = new Map(); labels = []; debts = []; payments = []; missing = false; found = null; } });
 
   const VIEWS = [['overview', 'Overview'], ['list', 'Transactions'], ['debts', 'Debts'], ['accounts', 'Accounts'], ['categories', 'Categories & labels']];
   const BOOKS = [['all', 'All'], ['personal', 'Personal'], ['business', 'Business']];
@@ -109,17 +109,20 @@
     }
     monthly = all;
   }
+  let monthRequest=0, loadedMonth=null;
   async function loadMonth(){
+    const request=++monthRequest, requested=month;
+    loadedMonth=null; txs=[];
     const all = [];
     for (let from = 0; ; from += 1000){
       const { data, error } = await WK.db.from('money_tx').select('*')
-        .gte('occurred_at', monthStart(month)).lt('occurred_at', monthStart(shift(month, 1)))
+        .gte('occurred_at', monthStart(requested)).lt('occurred_at', monthStart(shift(requested, 1)))
         .order('occurred_at', { ascending: false }).range(from, from + 999);
       if (error) throw error;
       all.push(...(data || []));
       if (!data || data.length < 1000) break;
     }
-    txs = all;
+    if (request===monthRequest && month===requested){ txs=all; loadedMonth=requested; }
   }
   // Who was paid before, and on what: fills the payee list and guesses
   // the category when the same payee comes again.
@@ -197,6 +200,35 @@
   }
 
   // ---- Overview ----
+  function financePanels(){
+    if (loadedMonth!==month) return '<p class="muted">Cash flow unavailable for this month. Reload to retry.</p>';
+    const flow=WK.finance.cashflow(txs.filter(inBook), WK.budgetItems?.() || [],month);
+    const current=month===WK.isoDate().slice(0,7);
+    const showBills=current && (book==='all'||!hasBooks) && WK.budgetItems?.().some(b=>b.monthly);
+    const accountsHtml=liveAccounts().filter(a=>a.kind!=='loan' && balances[a.id]).map(a=>{
+      const pool=WK.finance.pool({...a,balance:balanceOf(a)},WK.goals?.() || []);
+      if (!pool.shares.length) return '';
+      return `<div class="reserve-account"><strong>${esc(a.name)}</strong>
+        <p class="small">${kes(balanceOf(a))} balance · ${kes(pool.reserved)} assigned</p>
+        <b class="${pool.short?'review-bad':'m-in'}">${pool.short ? kes(pool.short)+' short' : kes(pool.free)+' unallocated'}</b>
+        ${pool.shares.map(x=>`<button type="button" data-reserve="${esc(x.goal.id)}"><span>${esc(x.goal.title)}${x.auto?' · auto':''}</span><b>${kes(x.amount)}</b></button>`).join('')}
+      </div>`;
+    }).join('');
+    return `<section class="panel flow-card">
+      <h2>Cash flow · ${esc(monthName(month))}</h2>
+      <p>Income less spending and fees</p>
+      <strong class="${flow.net<0?'review-bad':'m-in'}">${kes(flow.net)}</strong>
+      ${showBills ? `<p>Unpaid monthly budget · ${kes(flow.remaining)}</p>
+      <p>After priced bills <b class="${flow.after<0?'review-bad':''}">${kes(flow.after)}</b></p>
+      <small>Assumes no more income or other spending. Linked payments reduce each unpaid bill. ${flow.unknown?flow.unknown+' unpriced items excluded.':''}</small>` :
+      '<small>Transfers and adjustments excluded. Transfer fees included. Bill estimates appear for the current month in All when monthly items exist.</small>'}
+    </section>
+    <section class="panel reserve-card"><h2>Savings today <button type="button" class="link small" data-go="vision">Vision</button></h2>
+      ${accountsHtml || '<p class="muted">Link a savings target to an account in Vision.</p>'}
+      <p class="muted small">Select a goal to adjust its share. Allocations do not move money.</p>
+    </section>`;
+  }
+
   function overviewHtml(){
     const s = stats(month), prev = stats(shift(month, -1));
     const w = worth();
@@ -220,6 +252,7 @@
         ${bizCard}
       </div>
 
+      <div class="money-grid finance-panels">${financePanels()}</div>
       ${letterBanner()}
       <div class="money-grid">
         <section class="panel">
@@ -726,6 +759,10 @@
       else filt[k] = k === 'fees' ? false : '';
       render();
     }; });
+    el.querySelectorAll('[data-reserve]').forEach(b=>b.onclick=()=>{
+      const goal=WK.goals().find(g=>g.id===b.dataset.reserve);
+      if(goal) WK.openGoal(goal);
+    });
     el.querySelectorAll('[data-view-go]').forEach(b => { b.onclick = () => { view = b.dataset.viewGo; WK.store('wk_money_view', view); render(); }; });
     el.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => WK.show(b.dataset.go); });
     el.querySelectorAll('[data-cat]').forEach(li => { li.style.cursor = 'pointer'; li.onclick = () => {
@@ -1057,7 +1094,7 @@
   async function afterSave(row, when){
     const m = WK.isoDate(when).slice(0, 7);
     const item = row.budget_item_id && (WK.budgetItems ? WK.budgetItems() : []).find(i => i.id === row.budget_item_id);
-    if (item){
+    if (item && row.kind==='expense' && row.source!=='adjust' && (!item.monthly || num(row.amount)>=num(item.amount))){
       const key = item.monthly ? m : 'once';
       if (!(item.paid || []).includes(key)){
         item.paid = (item.paid || []).concat([key]);
@@ -1456,7 +1493,7 @@
   };
 
   // Vision: the accounts a goal can be saved in, and their balances now.
-  WK.moneyAccounts = () => accounts.filter(a => !a.archived && a.kind !== 'loan').map(a => ({ id: a.id, name: a.name, balance: balanceOf(a) }));
+  WK.moneyAccounts = () => accounts.filter(a => !a.archived && a.kind !== 'loan' && balances[a.id]).map(a => ({ id: a.id, name: a.name, balance: balanceOf(a) }));
   // Saving pace: what came into an account, less what left it, over the last 90 days, a day.
   WK.savingPace = async accountId => {
     const since = new Date(Date.now() - 90 * 864e5).toISOString();

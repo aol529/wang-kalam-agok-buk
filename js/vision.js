@@ -7,20 +7,22 @@
   const F = WK.F;
   const BUCKET = 'vision-images';
 
-  let goals = [];
+  let goals = [], supportsSavings=false, supportsAllocations=false;
   let signed = {};            // image_path -> signed URL
   let view = WK.store('wk_vision_view') || 'board';
 
   // Read by Today and the Planner.
   WK.goals = () => goals;
 
-  WK.section({ name: 'vision', label: 'Vision', load, render, reset(){ goals = []; signed = {}; } });
+  WK.section({ name: 'vision', label: 'Vision', load, render, reset(){ goals = []; supportsSavings=supportsAllocations=false; signed = {}; } });
 
   async function load(){
     const { data, error } = await WK.db.from('goals').select('*')
       .order('sort_order', { ascending: true }).order('created_at', { ascending: true });
     if (error) throw error;
     goals = data || [];
+    supportsAllocations=goals.length ? 'allocated_amount' in goals[0] : !(await WK.db.from('goals').select('allocated_amount').limit(1)).error;
+    supportsSavings=supportsAllocations || (goals.length ? 'target_amount' in goals[0] : !(await WK.db.from('goals').select('target_amount').limit(1)).error);
     await signImages();
   }
   // Private bucket: pictures are shown through links that last a day.
@@ -114,11 +116,16 @@
   function savingHtml(g){
     if (!g.target_amount) return '';
     const acc = g.saving_account_id && WK.moneyAccounts ? WK.moneyAccounts().find(a => a.id === g.saving_account_id) : null;
-    const have = acc ? Math.max(0, acc.balance) : 0;
-    const pct = Math.min(100, Math.round(have / g.target_amount * 100));
+    if (g.done) return '<p class="small">Completed · allocation released</p>';
+    const pool = acc && WK.finance.pool(acc,goals);
+    const share = pool?.shares.find(x=>x.goal.id===g.id);
+    if (pool?.short) return '<p class="review-bad small">Allocations exceed the balance. Review Money.</p>';
+    if (pool?.shares.length>1 && g.allocated_amount==null) return '<p class="small">Shared account · set aside an amount to track progress.</p>';
+    const have = share?.amount || 0;
+    const pct = Math.min(100,Math.floor(have*100/g.target_amount));
     const k = n => 'KES ' + Math.round(n).toLocaleString('en-KE');
     let when = '';
-    if (acc && have < g.target_amount){
+    if (share?.auto && have < g.target_amount){
       const pace = paces[acc.id];
       if (pace === undefined && WK.savingPace){ paces[acc.id] = null; WK.savingPace(acc.id).then(v => { paces[acc.id] = v; if (WK.refresh) WK.refresh(); }); }
       if (pace > 0){ const d = new Date(Date.now() + (g.target_amount - have) / pace * 864e5); when = ` · at this pace, ${esc(d.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }))}`; }
@@ -279,11 +286,20 @@
           next_step: form.next_step.value.trim(),
           notes: form.notes.value.trim(),
           target_date: form.target_date.value || null,
-          ...(!$('goal-saving').hidden ? { target_amount: form.target_amount.value.replace(/\D/g, '') ? Number(form.target_amount.value.replace(/\D/g, '')) : null,
+          ...(!$('goal-saving').hidden ? { target_amount: Number(form.target_amount.value) || null,
             saving_account_id: form.saving_account_id.value || null } : {}),
           done: form.done.checked,
           image_url: form.image_url.value.trim()
         };
+        if (supportsAllocations){
+          const raw=form.allocated_amount.value;
+          const amount=raw==='' ? null : Number(raw);
+          if (!fields.done && amount!=null && (!fields.target_amount || !fields.saving_account_id || amount>fields.target_amount))
+            throw Error('Choose an account and a target at least as large as the allocation.');
+          // A title-only edit must not overwrite an allocation set on another device.
+          if (!editing || amount !== (editing.allocated_amount ?? null) || fields.done)
+            fields.allocated_amount=fields.done ? null : amount;
+        }
         const oldPath = editing ? editing.image_path : '';
         if (pendingFile){
           const ext = (pendingFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -348,11 +364,25 @@
     form.target_date.value = v.target_date || '';
     // Saving towards (sql/25): only once the columns are there and Money has accounts.
     const accs = WK.moneyAccounts ? WK.moneyAccounts() : [];
-    const hasSaving = goals.some(x => 'target_amount' in x);
+    const hasSaving = supportsSavings;
     $('goal-saving').hidden = !hasSaving;
     form.target_amount.value = v.target_amount != null ? v.target_amount : '';
     form.saving_account_id.innerHTML = '<option value="">— no account</option>' + accs.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
+    if (v.saving_account_id && !accs.some(a=>a.id===v.saving_account_id))
+      form.saving_account_id.add(new Option('Unavailable account',v.saving_account_id));
     form.saving_account_id.value = v.saving_account_id || '';
+    $('goal-allocation').hidden=!supportsAllocations;
+    form.allocated_amount.value=v.allocated_amount ?? '';
+    const hint = () => {
+      const a=accs.find(x=>x.id===form.saving_account_id.value);
+      const peers=a ? goals.filter(x=>x.id!==v.id && x.saving_account_id===a.id && !x.done && x.target_amount>0) : [];
+      const other=peers.reduce((n,x)=>n+Number(x.allocated_amount || 0),0);
+      $('allocation-note').textContent = !a ? 'Select an account to reserve money for this goal.' :
+        'KES '+Math.max(0,Math.floor(a.balance-other)).toLocaleString('en-KE')+' available for this goal. '+
+        (peers.length ? 'Shared account. Blank reserves zero for each unassigned goal.' : 'Blank tracks the balance up to your target.')+
+        ' Completing a goal releases its allocation. No money moves.';
+    };
+    form.saving_account_id.onchange=hint; hint();
     form.done.checked = !!v.done;
     form.image_url.value = v.image_url || '';
     $('goal-delete').hidden = !g;

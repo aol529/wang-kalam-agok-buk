@@ -85,9 +85,10 @@
     <div class="brand">Wang' Kalam Agok Buk</div>
     <nav class="tabs" id="nav" aria-label="Sections"></nav>
     <span class="top-actions">
-      <button class="btn ghost small" type="button" id="search-open" title="Search everything (/)">🔎 Search</button>
-      <button class="btn ghost small" type="button" id="account-open">Account</button>
-      <button class="btn ghost small" type="button" id="sign-out">Sign out</button>
+      <button class="btn ghost small" type="button" id="search-open" title="Search everything (/)" aria-label="Search"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span>Search</span></button>
+      <button class="btn ghost small" type="button" id="sections-open" aria-label="All sections and settings" title="All sections and settings" aria-controls="nav-sheet" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Menu</span></button>
+      <button class="btn ghost small" type="button" id="account-open" hidden>Account</button>
+      <button class="btn ghost small" type="button" id="sign-out" hidden>Sign out</button>
     </span>
   </header>
 
@@ -160,8 +161,12 @@
       <label class="check done-check"><input type="checkbox" name="done"> Done</label>
     </div>
     <div class="row2" id="goal-saving" hidden>
-      <label>Saving towards (KES) <input name="target_amount" inputmode="numeric" placeholder="e.g. 500000"></label>
+      <label>Saving towards (KES) <input name="target_amount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 500000"></label>
       <label>Kept in <select name="saving_account_id"><option value="">— no account</option></select></label>
+    </div>
+    <div id="goal-allocation" hidden>
+      <label>Set aside (KES)<input type="number" name="allocated_amount" min="0" max="9999999999" step="1" inputmode="numeric" placeholder="Optional whole shillings"></label>
+      <p class="muted small" id="allocation-note"></p>
     </div>
     <fieldset class="image-field">
       <legend>Picture</legend>
@@ -430,12 +435,14 @@
 <script src="js/focus.js?v=__BUILD__"></script>
 <script src="js/routine.js?v=__BUILD__"></script>
 <script src="js/today.js?v=__BUILD__"></script>
+<script src="js/finance.js?v=__BUILD__"></script>
 <script src="js/vision.js?v=__BUILD__"></script>
 <script src="js/planner.js?v=__BUILD__"></script>
 <script src="js/review.js?v=__BUILD__"></script>
 <script src="js/budget.js?v=__BUILD__"></script>
 <script src="js/pics.js?v=__BUILD__"></script>
 <script src="js/quotes.js?v=__BUILD__"></script>
+<script src="js/journal-month.js?v=__BUILD__"></script>
 <script src="js/journal.js?v=__BUILD__"></script>
 <script src="js/bible/data-daily.js?v=__BUILD__"></script>
 <script src="js/bible/data-52week.js?v=__BUILD__"></script>
