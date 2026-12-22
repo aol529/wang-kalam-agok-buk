@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import fs from 'node:fs';
+const read=name=>fs.readFileSync(new URL('../js/'+name+'.js',import.meta.url),'utf8');
+let section,reads=0,archive=Array.from({length:5000},(_,i)=>({id:String(i),kind:'journal',get entry_date(){reads++;return '2026-01-02'}}));
+archive.push({id:'letter',kind:'letter',entry_date:'2025-12-21',title:'Sealed letter'});
+const storage=new Map(),nodes={},tabs=['standard','compact'].map(layout=>({dataset:{layout},setAttribute(k,v){this[k]=v}}));
+const folds=['focus','journal','routine','conscience'].map(fold=>({dataset:{fold},open:true}));
+const summaries=folds.map(parentElement=>({parentElement,addEventListener(_,fn){this.click=fn}}));
+const root={querySelectorAll:q=>({'[data-layout]':tabs,'[data-fold]':folds,'[data-fold] > summary':summaries})[q]||[],
+  querySelector:()=>({classList:{toggle(){}}})};
+nodes['section-today']=root;
+const panel={panel:()=>'',bind(){},reset(){}};
+const WK={$:id=>nodes[id]??={},store(k,v){if(v===undefined)return storage.get(k);storage.set(k,v)},section:s=>section=s,
+  entries:()=>archive,esc:String,user:{id:'test'},timers:panel,routine:panel,focus:panel,F:{ROUTINE:[],CONSCIENCE:['Read'],CATEGORIES:[]},
+  isoDate:()=> '2026-12-21',fmtDate:String,addDays:(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10)};
+const document={addEventListener(){}},ctx=vm.createContext({WK,window:{addEventListener(){}},document,navigator:{onLine:true},setInterval(){},setTimeout,console});
+vm.runInContext(read('today'),ctx);
+section.render();
+assert.equal(reads,5000);
+assert.doesNotMatch(root.innerHTML,/Sealed letter/);
+for(let i=0;i<10;i++)section.render();
+assert.equal(reads,5000);
+archive=[{kind:'journal',entry_date:'2025-12-21',title:'Changed date'}];
+section.render();assert.match(root.innerHTML,/Changed date/);
+tabs[1].onclick();assert.ok(folds.every(f=>!f.open));
+summaries[3].click();folds[3].open=true;
+tabs[0].onclick();assert.equal(folds[3].open,false);
+summaries[0].click();folds[0].open=false;
+tabs[1].onclick();assert.equal(folds[3].open,true);
+tabs[0].onclick();assert.equal(folds[0].open,false);
+assert.equal(tabs[0]['aria-pressed'],true);
+let restored=false,replaced=0;
+const go={id:'focus-go',focus(){restored=true}},history={open:false};
+const next={querySelectorAll:()=>[],querySelector:q=>q==='.ft-week'?history:q==='#focus-go'?go:{}};
+const old={contains:()=>true,closest:()=>null,querySelector:()=>({open:true}),replaceWith(){replaced++}};
+document.activeElement=go;
+document.getElementById=()=>({closest:()=>old});
+document.createElement=()=>({content:{firstElementChild:next}});
+WK.refresh=()=>assert.fail('Unexpected page redraw');
+vm.runInContext(read('focus'),ctx);
+WK.focus.panel();WK.focus.bind(next);go.onclick();
+assert.equal(replaced,1);assert.ok(restored&&history.open);
+console.log('Passed separate layouts, 5,000-entry cache reuse, invalidation, letter exclusion and timer redraw isolation.');

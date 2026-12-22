@@ -6,7 +6,7 @@
     return WK.isoDate(d).slice(0,7);
   };
   const end=m=>WK.addDays(shift(m,1)+'-01',-1);
-  const isWriting=e=>e.kind==='journal' && !/^Planner recovery · \d{4}-\d\d-\d\d$/.test(e.title||'');
+  const isWriting=e=>e.kind==='journal' && !/^(?:Planner recovery · \d{4}-\d\d-\d\d|Daily health log|Progress report · \d{4}-\d\d-\d\d)$/.test(e.title||'');
   function summary(entries,month,today){
     const last=end(month);
     const cutoff=last<today ? last : today;

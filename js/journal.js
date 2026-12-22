@@ -16,6 +16,7 @@
 
   // Read by Today and Legacy.
   WK.entries = () => entries;
+  WK.journalReady = () => !loading && !failed;
 
   WK.section({ name: 'journal', label: 'Journal', load, render, reset(){ generation++; entries=[]; filter=emptyFilters(); view='timeline'; picked=WK.isoDate(); limit=40; loading=true; failed=false; if (WK.quotes) WK.quotes.reset(); } });
 
@@ -137,7 +138,7 @@
       <div class="jm-charts"><section class="panel"><h2>Mood check-ins · ${rated}</h2>
       ${rated?s.moods.map((n,i)=>bar(F.MOODS[i]+' '+(i+1)+'/5',n,rated)).join(''):'<p class="muted">No moods recorded.</p>'}</section>
       <section class="panel"><h2>Life areas</h2>${s.areas.map(([a,n])=>bar(a,n,s.count)).join('')||'<p class="muted">No areas tagged.</p>'}</section></div>
-      <p class="muted small">Through today. Excludes letters and planner recovery copies. One entry can cover several life areas.</p>`;
+      <p class="muted small">Through today. Excludes letters, planner recovery copies, health logs and saved reports. One entry can cover several life areas.</p>`;
   }
   function render(){
     const el=$('section-journal'),today=WK.isoDate(),m=picked.slice(0,7);
@@ -344,6 +345,7 @@
         const { data, error } = await q.select().single();
         if (error) throw error;
         const i = entries.findIndex(x => x.id === data.id);
+        entries=entries.slice(); // Invalidate date summaries on edits too.
         if (i >= 0) entries[i] = data; else entries.push(data);
         sortEntries();
         editing = data; saved = true;

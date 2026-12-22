@@ -17,37 +17,46 @@
 
   WK.section({ name: 'today', label: 'Today', render,
     load: () => Promise.all([WK.timers.load(), WK.routine.load()]),
-    reset(){ shownDay = ''; last = ''; WK.timers.reset(); WK.routine.reset(); } });
+    reset(){ archiveCache=null; shownDay = ''; last = ''; WK.timers.reset(); WK.routine.reset(); } });
 
   // Which panels you've opened or hidden: { key: 'open' | 'closed' }.
-  function foldPrefs(){ try { return JSON.parse(WK.store('wk_today_folds') || '{}') || {}; } catch (e){ return {}; } }
-  function saveFold(key, state){ const p = foldPrefs(); p[key] = state; WK.store('wk_today_folds', JSON.stringify(p)); }
+  const compactMode=()=>WK.store('wk_today_layout')==='compact';
+  const foldKey=()=>compactMode()?'wk_today_compact_folds':'wk_today_folds';
+  function foldPrefs(){ try { return JSON.parse(WK.store(foldKey()) || '{}') || {}; } catch (e){ return {}; } }
+  function saveFold(key, state){ const p = foldPrefs(); p[key] = state; WK.store(foldKey(), JSON.stringify(p)); }
 
   function greeting(){
     const h = new Date().getHours();
     return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
   }
 
-  // Days in a row with a journal entry, up to today (or up to yesterday,
-  // so the streak isn't lost before tonight's entry).
-  function streak(entries, today){
-    const days = new Set(entries.filter(e => e.kind === 'journal' && e.entry_date).map(e => e.entry_date));
-    let d = days.has(today) ? today : WK.addDays(today, -1), n = 0;
-    while (days.has(d)){ n++; d = WK.addDays(d, -1); }
-    return n;
+  // Reuse one date summary across clock, task and checklist refreshes.
+  let archiveCache=null;
+  function archive(entries,today){
+    if(archiveCache?.entries===entries && archiveCache.today===today)return archiveCache;
+    const days=new Set(),onThisDay=[],year=today.slice(0,4),md=today.slice(5);
+    let count=0,letters=0,streak=0;
+    for(const entry of entries){
+      if(entry.kind==='letter'){letters++;continue;}
+      const d=entry.entry_date;
+      if(entry.kind!=='journal'||!d)continue;
+      days.add(d);
+      if(d.startsWith(year))count++;
+      if(d<today && d.slice(5)===md)onThisDay.push(entry);
+    }
+    const wroteToday=days.has(today);
+    let d=wroteToday?today:WK.addDays(today,-1);
+    while(days.has(d)){streak++;d=WK.addDays(d,-1);}
+    return archiveCache={entries,today,onThisDay,wroteToday,year,count,letters,streak};
   }
-  // The numbers along the top: open goals, goals reached, this year's
-  // entries, the writing streak and letters to the future.
-  function stats(today){
+  function stats({year,count,letters,streak}){
     const all = WK.goals ? WK.goals() : [];
-    const entries = WK.entries ? WK.entries() : [];
-    const year = today.slice(0, 4);
     const tiles = [
       { n: all.filter(g => !g.done).length, label: 'Active goals', go: 'vision' },
       { n: all.filter(g => g.done).length, label: 'Goals reached', go: 'vision' },
-      { n: entries.filter(e => e.kind === 'journal' && (e.entry_date || '').startsWith(year)).length, label: 'Entries in ' + year, go: 'journal' },
-      { n: streak(entries, today), label: 'Days in a row', go: 'journal' },
-      { n: entries.filter(e => e.kind === 'letter').length, label: 'Letters to the future', go: 'legacy' }
+      { n: count, label: 'Entries in ' + year, go: 'journal' },
+      { n: streak, label: 'Days in a row', go: 'journal' },
+      { n: letters, label: 'Letters to the future', go: 'legacy' }
     ];
     return `<div class="today-stats">${tiles.map(t => `<button type="button" class="today-stat" data-go="${t.go}"><b>${t.n}</b><span>${esc(t.label)}</span></button>`).join('')}</div>`;
   }
@@ -107,9 +116,8 @@
 
     const necessity = goals.filter(g => g.urgent && g.important);
     const leadership = goals.filter(g => !g.urgent && g.important);
-    const wroteToday = entries.some(e => e.kind === 'journal' && e.entry_date === today);
-    const md = today.slice(5);
-    const onThisDay = entries.filter(e => e.entry_date && e.entry_date.slice(5) === md && e.entry_date < today);
+    const summary=archive(entries,today);
+    const {wroteToday,onThisDay}=summary;
     const prompt = WK.promptOfDay ? WK.promptOfDay() : '';
 
     const hour = new Date().getHours();
@@ -158,7 +166,7 @@
           <p class="small">Look back on the week, find what you missed twice, and set next week’s big rock.</p>
           <button type="button" class="btn small primary" data-go="review">Review the week</button>
         </section>` },
-      focus: { title: 'Focus timer', hint: '25 minutes', html: WK.focus.panel() },
+      focus: { title: 'Focus timer', hint: WK.focus.hint?.() || '25 minutes', html: WK.focus.panel() },
       timers: { title: 'Days without', hint: '', html: WK.timers.panel() },
       // Goals from the Vision board in one panel: Necessity (urgent and
       // important) first, then Personal Leadership (important, not urgent),
@@ -229,27 +237,39 @@
       evening:   ['plan', 'dues', 'conscience', 'journal', 'weekly', 'food', 'routine', 'onthisday', 'practice', 'timers', 'goals', 'focus']
     };
     const keys = ORDER[part].filter(k => P[k]);
-    const prefs = foldPrefs();
-    const isOpen = (k, i) => prefs[k] ? prefs[k] === 'open' : i < 3;
+    const isOpen = (k,i,prefs) => prefs[k] ? prefs[k] === 'open' : !compactMode() && i < 3;
+    const prefs=foldPrefs();
 
     el.innerHTML = `
       ${P.plan.html}
-      <div class="today-grid">${keys.filter(k=>k!=='plan').map((k, i) => `
-        <details class="today-fold" data-fold="${k}"${isOpen(k, i) ? ' open' : ''}>
+      <div class="today-layout" role="group" aria-label="Today layout">
+        <button type="button" data-layout="standard" aria-pressed="${!compactMode()}">Standard</button>
+        <button type="button" data-layout="compact" aria-pressed="${compactMode()}">Compact</button>
+      </div>
+      <div class="today-grid${compactMode()?' compact':''}">${keys.filter(k=>k!=='plan').map((k, i) => `
+        <details class="today-fold" data-fold="${k}"${isOpen(k, i, prefs) ? ' open' : ''}>
           <summary><b>${esc(P[k].title)}</b>${P[k].hint ? `<span class="muted small">${esc(P[k].hint)}</span>` : ''}</summary>
           ${P[k].html}
           <button type="button" class="link today-hide" data-hide="${k}">Hide</button>
         </details>`).join('')}
       </div>
-      <div class="day-history">${stats(today)}${WK.quotes ? WK.quotes.card('latest') : ''}</div>`;
+      <div class="day-history">${stats(summary)}${WK.quotes ? WK.quotes.card('latest') : ''}</div>`;
 
+    const layouts=el.querySelectorAll('[data-layout]');
+    layouts.forEach(button=>button.onclick=()=>{
+      WK.store('wk_today_layout',button.dataset.layout);
+      layouts.forEach(b=>b.setAttribute('aria-pressed',b===button));
+      el.querySelector('.today-grid').classList.toggle('compact',compactMode());
+      const saved=foldPrefs();
+      el.querySelectorAll('[data-fold]').forEach((d,i)=>d.open=isOpen(d.dataset.fold,i,saved));
+    });
     // Only your own taps are remembered (the browser also fires 'toggle'
     // when the page draws a panel open).
     el.querySelectorAll('[data-fold] > summary').forEach(sm => sm.addEventListener('click', () => {
       const d = sm.parentElement;
-      setTimeout(() => saveFold(d.dataset.fold, d.open ? 'open' : 'closed'));
+      saveFold(d.dataset.fold,d.open?'closed':'open');
     }));
-    el.querySelectorAll('[data-hide]').forEach(b => b.onclick = () => { b.closest('details').open = false; saveFold(b.dataset.hide, 'closed'); });
+    el.querySelectorAll('[data-hide]').forEach(b => b.onclick = () => { const panel=b.closest('details'); panel.open=false; panel.querySelector('summary').focus(); saveFold(b.dataset.hide, 'closed'); });
     el.querySelectorAll('[data-stoic]').forEach(b => b.onclick = () => WK.startStoic && WK.startStoic(b.dataset.stoic));
     el.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => b.dataset.go === 'debts' && WK.openDebts ? WK.openDebts() : WK.show(b.dataset.go); });
     if (WK.bindPractice) WK.bindPractice(el);
@@ -260,6 +280,8 @@
       const done = F.CONSCIENCE.filter((c, i) => el.querySelector(`[data-habit="${i}"]`).checked);
       $('day-check-count').textContent = done.length+' / '+F.CONSCIENCE.length;
       $('conscience-count').textContent = done.length + ' of ' + F.CONSCIENCE.length;
+      const status=el.querySelector('[data-fold="conscience"] > summary span');
+      if(status)status.textContent=$('conscience-count').textContent;
       $('conscience-bar').style.width = Math.round(done.length / F.CONSCIENCE.length * 100) + '%';
       return done;
     };
@@ -279,7 +301,7 @@
     const reveal = key => {
       const fold = el.querySelector('[data-fold="'+key+'"]');
       if (!fold) return;
-      fold.open = true;
+      fold.open = true; saveFold(key,'open');
       fold.scrollIntoView({block:'center'});
       fold.querySelector('input,button')?.focus({preventScroll:true});
     };

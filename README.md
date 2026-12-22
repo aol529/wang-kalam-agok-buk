@@ -1,5 +1,18 @@
 # Wang' Kalam Agok Buk
 
+
+[Phase 12 layout guide](PHASE-12.md)
+
+[Phase 11 progress report guide](PHASE-11.md)
+
+[Phase 10 health log guide](PHASE-10.md)
+
+[Phase 09 focus guide](PHASE-09.md)
+
+[Phase 08 consistency guide](PHASE-08.md)
+
+[Phase 07 goal review guide](PHASE-07.md)
+
 [Phase 06 journal guide](PHASE-06.md)
 
 See [Phase 05 Money and savings](PHASE-05.md) for required migration 27 and the new dashboard.

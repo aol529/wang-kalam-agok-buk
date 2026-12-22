@@ -11,7 +11,7 @@
 (function(){
   const { $, esc } = WK;
   const G = WK.FOOD;
-  const PARTS = [['today', 'Today'], ['plan', 'Plan'], ['rules', 'Rules'], ['foods', 'Foods'], ['tea', 'Tea'], ['numbers', 'Numbers'], ['you', 'You']];
+  const PARTS = [['today', 'Today'], ['health','Health'], ['plan', 'Plan'], ['rules', 'Rules'], ['foods', 'Foods'], ['tea', 'Tea'], ['numbers', 'Numbers'], ['you', 'You']];
 
   let part = WK.store('wk_food_part') || '';
   let set = null;            // the food_settings row, or null
@@ -67,9 +67,9 @@
       <div class="subtabs home-tabs" role="tablist">${PARTS.map(([k, l]) =>
         `<button type="button" role="tab" data-part="${k}" aria-selected="${k === part}">${l}</button>`).join('')}</div>
       ${G.tips[part] ? `<p class="muted small home-tip">💡 ${esc(G.tips[part])}</p>` : ''}
-      <div class="food-body">${({ today, plan, rules, foods, tea, numbers, you })[part]()}</div>`;
+      <div class="food-body">${({ health: WK.health.render, today, plan, rules, foods, tea, numbers, you })[part]()}</div>`;
     el.querySelectorAll('[data-part]').forEach(b => b.onclick = () => { part = b.dataset.part; WK.store('wk_food_part', part); render(); });
-    bind(el);
+    if(part==='health') WK.health.bind(); else bind(el);
   }
 
   function dayHtml(day, n, short){

@@ -14,7 +14,7 @@
   // Read by Today and the Planner.
   WK.goals = () => goals;
 
-  WK.section({ name: 'vision', label: 'Vision', load, render, reset(){ goals = []; supportsSavings=supportsAllocations=false; signed = {}; } });
+  WK.section({ name: 'vision', label: 'Vision', load, render, reset(){ area=''; mode='open'; goals = []; supportsSavings=supportsAllocations=false; signed = {}; } });
 
   async function load(){
     const { data, error } = await WK.db.from('goals').select('*')
@@ -65,11 +65,62 @@
     $('add-goal').onclick = () => openGoal(null, {});
   });
 
+  let area='', mode='open';
+  function review(rows,today){
+    const last=WK.addDays(today,6);
+    const flags=g=>({
+      open:!g.done, done:!!g.done,
+      late:!g.done && !!g.target_date && g.target_date<today,
+      soon:!g.done && !!g.target_date && g.target_date>=today && g.target_date<=last,
+      missing:!g.done && !g.next_step?.trim()
+    });
+    const labels={open:'Open',late:'Overdue',soon:'Next 7 days',missing:'Needs a step',done:'Completed'};
+    const groups=Object.keys(labels).map(key=>[key,labels[key],rows.filter(g=>flags(g)[key]).length]);
+    const sorted=rows.slice().sort((a,b)=>(a.target_date||'9999-12-31').localeCompare(b.target_date||'9999-12-31') ||
+      Number(!!b.important)-Number(!!a.important) || a.title.localeCompare(b.title));
+    return {groups,flags,sorted};
+  }
+  WK.goalReview=review;
+  function renderGrowth(){
+    const root=$('view-growth'), today=WK.isoDate();
+    const rows=goals.filter(g=>!area||g.category===area);
+    const {groups,flags,sorted}=review(rows,today);
+    const list=sorted.filter(g=>flags(g)[mode]);
+    const areas=['',...new Set([...F.CATEGORIES.map(c=>c.name),...goals.map(g=>g.category).filter(Boolean)])];
+    root.innerHTML=`<section class="panel"><h2>Progress by life area</h2>
+      <p class="muted">Completed goals out of all goals. Choose an area to review it.</p>
+      <div class="growth-areas">${areas.map(a=>{
+        const group=goals.filter(g=>!a||g.category===a), n=group.filter(g=>g.done).length;
+        return `<button type="button" data-area="${esc(a)}" aria-pressed="${area===a}"><span>${esc(a||'All areas')} <b>${n}/${group.length}</b></span><progress aria-label="Completed goals" value="${n}" max="${group.length||1}"></progress></button>`;
+      }).join('')}</div></section>
+      <div class="growth-options">${groups.map(([key,name,n])=>`<button type="button" class="btn small" data-mode="${key}" aria-pressed="${mode===key}">${name} · ${n}</button>`).join('')}</div>
+      <p role="status">${esc(area||'All areas')} · ${list.length} ${list.length===1?'goal':'goals'}</p>
+      <div class="growth-list">${list.map((g,i)=>`<article class="panel">
+        <small>${esc(g.category)} · ${g.done?'Completed':(flags(g).late?'Overdue · ':g.target_date===today?'Today · ':'')+esc(g.target_date||'No target date')}</small>
+        <h3>${esc(g.title)}</h3>
+        ${g.done?'':`<p>${esc(g.next_step?.trim()||'Choose a concrete next step.')}</p>`}
+        <button class="btn small primary" type="button" data-edit="${i}">${flags(g).missing?'Add next step':'Edit goal'}</button>
+        <button class="btn small" type="button" data-reflect="${i}">Reflect</button></article>`).join('')||
+        '<p>No goals in this selection.</p>'}</div>`;
+    root.querySelectorAll('[data-area]').forEach(b=>b.onclick=()=>{area=b.dataset.area;mode='open';renderGrowth();});
+    root.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;renderGrowth();});
+    root.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openGoal(list[b.dataset.edit]));
+    root.querySelectorAll('[data-reflect]').forEach(b=>b.onclick=()=>{
+      const g=list[b.dataset.reflect];
+      WK.openNewEntry({title:'Goal review · '+g.title,areas:[g.category],
+        body:[g.done?'What helped me finish this goal?':'What progress have I made?',
+          'What did I learn about myself?',g.done?'How will I apply this lesson?':'What can I do in the next seven days?',
+          !g.done&&g.next_step?.trim()?'Current step · '+g.next_step:''].join('\n\n')});
+    });
+  }
+
   const visible = () => goals.filter(g => $('show-done').checked || !g.done);
 
   function render(){
     $('vision-tabs').querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === view));
-    ['board', 'needs', 'priorities'].forEach(v => { $('view-' + v).hidden = v !== view; });
+    ['board', 'needs', 'priorities', 'growth'].forEach(v => { $('view-' + v).hidden = v !== view; });
+    $('show-done').parentElement.hidden = view === 'growth';
+    if (view === 'growth') renderGrowth();
     if (view === 'board') renderBoard();
     if (view === 'needs') renderNeeds();
     if (view === 'priorities') renderPriorities();

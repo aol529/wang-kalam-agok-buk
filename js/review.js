@@ -129,6 +129,7 @@
         <button type="button" class="btn ghost" id="rev-next" aria-label="Next week"${week >= monday(today) ? ' disabled' : ''}>›</button>
         ${thisWeek ? '' : '<button type="button" class="btn small" id="rev-now">This week</button>'}
       </div>
+      <section class="panel" id="rev-progress"><h2>Progress report</h2><button class="btn" type="button" aria-expanded="false">Show progress</button><div hidden></div></section>
       <blockquote class="sys-quote">“Missing once is an accident. Missing twice is the start of a new habit.”<cite>James Clear, Atomic Habits</cite></blockquote>
 
       <div class="today-grid review-grid">
@@ -162,6 +163,7 @@
           <p class="muted small">Filled: done. Hollow red: missed. Red line: missed two days in a row. Pick one of them for next week, and make it easy.</p>
         </section>
 
+        <section class="panel" id="rev-consistency"><h2>Daily consistency</h2><button type="button" class="btn" aria-expanded="false">Show 28 days</button><div hidden></div></section>
         <section class="panel balance">
           <h2>Life areas this week</h2>
           <p class="muted small">Done tasks tied to a goal, and journal entries tagged with the area.</p>
@@ -217,6 +219,8 @@
         </section>
       </div>`;
 
+    WK.progressReport.bind($('rev-progress'),week,today);
+    WK.consistency.bind($('rev-consistency'),week,today);
     $('rev-prev').onclick = () => go(WK.addDays(week, -7));
     $('rev-next').onclick = () => go(WK.addDays(week, 7));
     if ($('rev-now')) $('rev-now').onclick = () => go(monday(today));
