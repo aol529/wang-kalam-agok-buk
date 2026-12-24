@@ -25,7 +25,7 @@ for (const id of ids){
   WK.show(id);
   assert.deepEqual(ids.filter(n=>!elements['section-'+n].hidden),[id]);
 }
-for (const [key,expected] of Object.entries({vision:['planner','vision','review','systems'],food:['home','food','legacy','hunt'],shopping:['money','budget','wishlist','shopping']})){
+for (const [key,expected] of Object.entries({vision:['planner','vision','review','systems'],food:['home','food','legacy','hunt','links'],shopping:['money','budget','wishlist','shopping']})){
   WK.show(key);
   assert.deepEqual([...elements['family-tabs'].innerHTML.matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]),expected);
 }

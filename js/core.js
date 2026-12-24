@@ -45,7 +45,7 @@
     { name:'Plan', icon:'planner', items:['planner','vision','review','systems'] },
     { name:'Money', icon:'money', items:['money','budget','wishlist','shopping'] },
     { name:'Journal', icon:'journal', items:['journal'] },
-    { name:'Life', icon:'library', items:['home','food','legacy','hunt'] }
+    { name:'Life', icon:'library', items:['home','food','legacy','hunt','links'] }
   ];
   const EXTRAS = [
     { name:'Reading', items:['library','bible','blog'] },
